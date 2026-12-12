@@ -99,7 +99,7 @@ pub fn extract_four_digit_id(text: &str) -> Option<String> {
     extract_all_four_digit_ids(text).into_iter().next()
 }
 
-fn parse_status_value(
+pub(crate) fn parse_status_value(
     raw_status: &str,
     line_num: usize,
     file_path: &str,
