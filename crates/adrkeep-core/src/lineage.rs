@@ -53,23 +53,32 @@ pub struct LineageGraph {
     pub edges: Vec<GraphEdge>,
 }
 
-/// Normalizes `ADR-0002`, `2` and `0002` to `0002`; other text is returned trimmed.
+fn is_short_number(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 4 && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Normalizes `ADR-0002`, `2` and `0002` to `0002`. Anything else, such as a draft's
+/// `XXXX-<slug>` ID, is returned trimmed and otherwise unchanged.
 pub fn normalize_id(raw: &str) -> String {
     let trimmed = raw.trim();
     let bare = trimmed
         .strip_prefix("ADR-")
         .or_else(|| trimmed.strip_prefix("adr-"))
+        .filter(|rest| is_short_number(rest))
         .unwrap_or(trimmed);
-    if !bare.is_empty() && bare.len() <= 4 && bare.bytes().all(|b| b.is_ascii_digit()) {
+    if is_short_number(bare) {
         format!("{bare:0>4}")
     } else {
         bare.to_string()
     }
 }
 
-/// Graph ID of a record: its numeric ID, or its slug while it is an unnumbered draft.
+/// Graph ID of a record: its numeric ID, or `XXXX-<slug>` (its file stem) while it is an
+/// unnumbered draft, so a draft can never share an ID with a numbered record.
 pub fn record_id(rec: &AdrRecord) -> String {
-    rec.numeric_id.clone().unwrap_or_else(|| rec.slug.clone())
+    rec.numeric_id
+        .clone()
+        .unwrap_or_else(|| format!("XXXX-{}", rec.slug))
 }
 
 impl LineageGraph {
@@ -233,13 +242,21 @@ fn edge(from: &str, to: &str, relation: EdgeRelation) -> GraphEdge {
     }
 }
 
-/// Mermaid node identifier for a decision ID (`0002` -> `ADR_0002`).
+/// Mermaid node identifier for a decision ID (`0002` -> `ADR_0002`). The encoding is
+/// injective: letters and digits stay, `_` becomes `__`, and any other character becomes
+/// `_<hex>_`, so two distinct IDs never share a node.
 pub fn mermaid_node(id: &str) -> String {
-    let safe: String = id
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .collect();
-    format!("ADR_{safe}")
+    let mut out = String::from("ADR_");
+    for c in id.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if c == '_' {
+            out.push_str("__");
+        } else {
+            let _ = write!(out, "_{:x}_", u32::from(c));
+        }
+    }
+    out
 }
 
 fn sanitize_label(title: &str) -> String {
@@ -423,7 +440,12 @@ mod tests {
         assert_eq!(normalize_id("7"), "0007");
         assert_eq!(normalize_id("draft-slug"), "draft-slug");
         assert_eq!(normalize_id("12345"), "12345");
-        assert_eq!(mermaid_node("new-draft.v2"), "ADR_new_draft_v2");
+        assert_eq!(normalize_id("adr-records-in-git"), "adr-records-in-git");
+        assert_eq!(normalize_id("XXXX-new-idea"), "XXXX-new-idea");
+        assert_eq!(mermaid_node("0002"), "ADR_0002");
+        assert_eq!(mermaid_node("new-draft.v2"), "ADR_new_2d_draft_2e_v2");
+        assert_ne!(mermaid_node("a-b"), mermaid_node("a_b"));
+        assert_ne!(mermaid_node("a_2d_b"), mermaid_node("a-b"));
     }
 
     #[test]
@@ -431,8 +453,18 @@ mod tests {
         let mut d = rec("0000", AdrStatus::Proposed);
         d.numeric_id = None;
         d.slug = "new-idea".to_string();
-        let g = LineageGraph::from_records(&[d]);
-        assert_eq!(g.nodes[0].id, "new-idea");
+        let mut n = rec("1234", AdrStatus::Accepted);
+        n.slug = "x".to_string();
+        let mut numeric_slug = rec("0000", AdrStatus::Proposed);
+        numeric_slug.numeric_id = None;
+        numeric_slug.slug = "1234".to_string();
+        let g = LineageGraph::from_records(&[d, n, numeric_slug]);
+        let ids: Vec<&str> = g.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["1234", "XXXX-1234", "XXXX-new-idea"],
+            "drafts never collide with numbers"
+        );
         for s in [
             "accepted",
             "proposed",

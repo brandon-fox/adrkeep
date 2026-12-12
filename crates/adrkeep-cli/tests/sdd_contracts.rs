@@ -265,6 +265,18 @@ fn lifecycle_commands_conform_to_envelope_and_lifecycle_result_schemas() {
     }
 
     let graph_schema = load_schema("graph.schema.json");
+    let (served_ok, served) = run_adr_json(&["schema", "graph", "--json"]);
+    assert!(served_ok);
+    assert_eq!(
+        served["data"], graph_schema,
+        "`adrkeep schema graph` serves the file"
+    );
+    let (_, caps) = run_adr_json(&["--repo-root", root, "capabilities", "--json"]);
+    assert!(caps["data"]["commands"]
+        .as_array()
+        .expect("commands")
+        .iter()
+        .any(|c| c["name"] == "graph"));
     let (ok, env) = run_adr_json(&["--repo-root", root, "graph", "--json"]);
     assert!(ok, "graph failed: {env}");
     validate_against_schema(&env, &envelope_schema, "$");
