@@ -10,7 +10,7 @@ use crate::dates::{days_between, parse_ymd, Date};
 
 use crate::config::ResolvedConfig;
 use crate::lifecycle::dag::SupersessionGraph;
-use crate::models::{AdrRecord, AdrStatus, AuditFinding, AuditSeverity, FormatVersion};
+use crate::models::{AdrRecord, AdrStatus, AuditFinding, AuditSeverity, FormatVersion, IdStrategy};
 use crate::parser::frontmatter_v2::{
     find_yaml_key_line, has_frontmatter_prefix, split_frontmatter,
 };
@@ -173,7 +173,12 @@ pub(crate) fn check_adr002(
         return;
     }
 
-    if rec.numeric_id.is_some() && rec.frontmatter.status == AdrStatus::Proposed {
+    // Sequential ids are assigned at `propose`, so a numbered proposed record is expected there;
+    // `ADR006` still blocks merging it.
+    if rec.numeric_id.is_some()
+        && rec.frontmatter.status == AdrStatus::Proposed
+        && cfg.id_strategy != IdStrategy::Sequential
+    {
         out.push(finding(
             "ADR002",
             AuditSeverity::Error,
