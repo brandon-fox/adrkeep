@@ -74,7 +74,7 @@ Advisory only; none of these are required checks.
 
 - pre-commit.ci (required check `pre-commit.ci - pr`)
 - autofix.ci
-- Codacy, SonarCloud (project key still `brandon-fox_adrkit`; automatic analysis today via `.sonarcloud.properties`; CI analysis with coverage via `sonar-project.properties`, secretless (OIDC, no token), once repository variable `SONAR_ENABLED=true` and automatic analysis is off)
+- Codacy, SonarCloud (project key still `brandon-fox_adrkit`; CI analysis with coverage via `sonar-project.properties`, secretless (OIDC, no token), enabled by repository variable `SONAR_ENABLED=true`; Automatic Analysis must stay off)
 - CodeRabbit, Greptile
 - Socket Security
 - Claude
