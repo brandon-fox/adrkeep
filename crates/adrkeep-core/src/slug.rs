@@ -37,8 +37,45 @@ pub fn slugify(title: &str) -> String {
     out
 }
 
+/// Strips a leading numbering prefix such as `ADR-0001:`, `ADR 12 -` or `1.` (adr-tools) from
+/// an H1 title. Returns `title` unchanged when there is no prefix or nothing would remain.
+pub fn strip_title_number_prefix(title: &str) -> &str {
+    let trimmed = title.trim_start();
+    let after_adr = trimmed
+        .get(..3)
+        .filter(|head| head.eq_ignore_ascii_case("adr"))
+        .map(|_| trimmed[3..].trim_start_matches(['-', '_', ' ']))
+        .unwrap_or(trimmed);
+    let digits = after_adr.len()
+        - after_adr
+            .trim_start_matches(|c: char| c.is_ascii_digit())
+            .len();
+    if digits == 0 {
+        return title;
+    }
+    let rest = &after_adr[digits..];
+    let sep = rest.trim_start_matches([' ', '.', ':', ')', '-', '\u{2013}', '\u{2014}']);
+    // Require a separator so a title like "2FA rollout" or "ADR123abc" is left alone.
+    if sep.len() == rest.len() || sep.trim().is_empty() {
+        return title;
+    }
+    sep.trim_start()
+}
+
+/// The slug a filename should carry for `title`: numbering prefixes are ignored.
+pub fn title_slug(title: &str) -> String {
+    slugify(strip_title_number_prefix(title))
+}
+
+/// Returns `true` when `slug` matches `title`, with or without its numbering prefix.
+pub fn slug_matches_title(slug: &str, title: &str) -> bool {
+    slug == title_slug(title) || slug == slugify(title)
+}
+
 /// Spells Latin letters that NFKD leaves undecomposed the way `unidecode`
 /// (behind `pyadr`'s `python-slugify`) does, so slugs match pyadr filenames.
+/// Other non-Latin letters (CJK, Cyrillic, Greek, ...) are transliterated with `deunicode`,
+/// which follows the same tables as `unidecode`.
 fn transliterate(title: &str) -> String {
     let mut out = String::with_capacity(title.len());
     for ch in title.chars() {
@@ -51,6 +88,10 @@ fn transliterate(title: &str) -> String {
             'œ' | 'Œ' => out.push_str("oe"),
             'đ' | 'Đ' | 'ð' | 'Ð' => out.push('d'),
             'þ' | 'Þ' => out.push_str("th"),
+            c if !c.is_ascii() && c.is_alphabetic() => match deunicode::deunicode_char(c) {
+                Some(ascii) if !ascii.is_empty() => out.push_str(ascii),
+                _ => out.push(c),
+            },
             _ => out.push(ch),
         }
     }
@@ -59,8 +100,34 @@ fn transliterate(title: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::slugify;
+    use super::{slug_matches_title, slugify, strip_title_number_prefix, title_slug};
     use proptest::prelude::*;
+
+    // Issue #149: non-Latin scripts transliterate like python-slugify instead of vanishing.
+    #[test]
+    fn slugify_transliterates_non_latin_scripts_like_pyadr() {
+        assert_eq!(slugify("数据库选择"), "shu-ju-ku-xuan-ze");
+        assert_eq!(slugify("Привет мир"), "privet-mir");
+        assert_eq!(slugify("Ελληνικά test"), "ellenika-test");
+        assert_eq!(slugify("🚀 Launch"), "launch");
+    }
+
+    // Issue #148: numbering prefixes in H1 titles are not part of the filename slug.
+    #[test]
+    fn title_number_prefixes_are_ignored_for_slugs() {
+        assert_eq!(strip_title_number_prefix("ADR-0001: Use X"), "Use X");
+        assert_eq!(strip_title_number_prefix("adr 12 - Use X"), "Use X");
+        assert_eq!(strip_title_number_prefix("1. Use X"), "Use X");
+        assert_eq!(strip_title_number_prefix("0007 \u{2014} Use X"), "Use X");
+        assert_eq!(strip_title_number_prefix("2FA rollout"), "2FA rollout");
+        assert_eq!(strip_title_number_prefix("ADR123abc"), "ADR123abc");
+        assert_eq!(strip_title_number_prefix("42"), "42");
+        assert_eq!(strip_title_number_prefix("Use X"), "Use X");
+        assert_eq!(title_slug("ADR-0001: Use X"), "use-x");
+        assert!(slug_matches_title("use-x", "ADR-0001: Use X"));
+        assert!(slug_matches_title("adr-0001-use-x", "ADR-0001: Use X"));
+        assert!(!slug_matches_title("use-y", "ADR-0001: Use X"));
+    }
 
     #[test]
     fn slugify_handles_standard_adr_titles() {

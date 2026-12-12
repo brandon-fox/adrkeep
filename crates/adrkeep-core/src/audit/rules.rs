@@ -14,7 +14,7 @@ use crate::models::{AdrRecord, AdrStatus, AuditFinding, AuditSeverity, FormatVer
 use crate::parser::frontmatter_v2::{
     find_yaml_key_line, has_frontmatter_prefix, split_frontmatter,
 };
-use crate::slug::slugify;
+use crate::slug::{slug_matches_title, title_slug};
 use crate::templates::schema::FieldType;
 use crate::templates::{resolve_archetype, ResolvedArchetype};
 
@@ -195,8 +195,8 @@ pub(crate) fn check_adr002(
     }
 
     if check_slug_drift && (rec.numeric_id.is_some() || rec.is_draft_xxxx) {
-        let expected_slug = slugify(&rec.title);
-        if !expected_slug.is_empty() && rec.slug != expected_slug {
+        let expected_slug = title_slug(&rec.title);
+        if !expected_slug.is_empty() && !slug_matches_title(&rec.slug, &rec.title) {
             let grandfathered = is_record_grandfathered(rec, cfg);
             out.push(finding(
                 "ADR002",
