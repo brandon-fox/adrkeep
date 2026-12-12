@@ -32,6 +32,10 @@ class MiseOwnsToolVersions(unittest.TestCase):
             version = tools[name]["version"] if isinstance(tools[name], dict) else tools[name]
             self.assertRegex(version, r"^\d+\.\d+(\.\d+)?$", f"{name} must be an exact pin, not {version!r}")
 
+    def test_only_openspec_skips_github_attestations(self):
+        skipping = [n for n, v in mise_tools().items() if isinstance(v, dict) and v.get("github_attestations") is False]
+        self.assertEqual(skipping, ["github:Fission-AI/OpenSpec"])
+
     def test_lockfile_covers_every_ci_platform(self):
         settings = tomllib.loads((ROOT / "mise.toml").read_text())["settings"]
         self.assertTrue(settings["lockfile"])
