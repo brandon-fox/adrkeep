@@ -13,7 +13,7 @@ Growth is flagged as slower, shrinking as faster, and the goal is always faster.
 Queue time (GitHub had no runner for us) is kept apart from run time (our pipeline),
 so a busy runner pool is not blamed on the workflows.
 
-Usage: python3 scripts/ci_perf.py runs.json jobs/
+Usage: python3 scripts/ci_perf.py   (reads perf/runs.json and perf/jobs/ under the working directory)
 """
 
 import json
@@ -23,6 +23,7 @@ from datetime import datetime
 from pathlib import Path
 
 WINDOW = 20  # runs per window; the baseline is the window before the latest one
+DATA = Path("perf")  # where the maintenance job downloads runs.json and jobs/
 GATE = "CI gate"
 KINDS = ("full", "draft", "slim")
 
@@ -124,7 +125,7 @@ def load(runs_file, jobs_dir):
     runs = json.loads(Path(runs_file).read_text())["workflow_runs"]
     measured = []
     for run in runs:
-        path = Path(jobs_dir) / f"{run['id']}.json"
+        path = Path(jobs_dir) / f"{int(run['id'])}.json"
         if run.get("status") != "completed" or run.get("conclusion") != "success" or not path.exists():
             continue
         result = measure(run, json.loads(path.read_text())["jobs"])
@@ -133,11 +134,9 @@ def load(runs_file, jobs_dir):
     return measured
 
 
-def main(argv):
-    if len(argv) != 3:
-        sys.exit(__doc__)
-    sys.stdout.write(summary(load(argv[1], argv[2])))
+def main():
+    sys.stdout.write(summary(load(DATA / "runs.json", DATA / "jobs")))
 
 
 if __name__ == "__main__":
-    main(sys.argv)
+    main()

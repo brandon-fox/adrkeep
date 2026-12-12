@@ -73,4 +73,4 @@ jobs:
             gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" > "perf/jobs/$id.json"
           done
       - name: Summarise against the rolling baseline (report only)
-        run: python3 scripts/ci_perf.py perf/runs.json perf/jobs | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 scripts/ci_perf.py | tee -a "$GITHUB_STEP_SUMMARY"
