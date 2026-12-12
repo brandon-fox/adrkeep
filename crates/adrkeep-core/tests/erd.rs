@@ -30,16 +30,21 @@ fn parse_structs(src: &str) -> Vec<Entity> {
     let mut current: Option<Entity> = None;
     for line in src.lines() {
         if let Some(rest) = line.strip_prefix("pub struct ") {
-            if rest.trim_end().ends_with('{') {
-                let name: String = rest
-                    .chars()
-                    .take_while(|c| c.is_alphanumeric() || *c == '_')
-                    .collect();
-                current = Some(Entity {
-                    name,
-                    fields: Vec::new(),
-                });
-            }
+            // Only one-line named-field declarations are supported. Fail on any other
+            // form (tuple, unit, `where` clause, brace on the next line) rather than
+            // leave a public model out of the diagram silently.
+            assert!(
+                rest.trim_end().ends_with('{'),
+                "erd.rs cannot parse `pub struct {rest}`; extend parse_structs for this form"
+            );
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            current = Some(Entity {
+                name,
+                fields: Vec::new(),
+            });
             continue;
         }
         let Some(entity) = current.as_mut() else {
@@ -148,6 +153,12 @@ fn erd_matches_models() {
         "docs/ERD.md is out of date with crates/adrkeep-core/src/models.rs.\n\
          Regenerate it: UPDATE_DOCS=1 cargo test -p adrkeep-core --test erd"
     );
+}
+
+#[test]
+#[should_panic(expected = "cannot parse")]
+fn unsupported_struct_forms_fail_loudly() {
+    parse_structs("pub struct Id(String);\n");
 }
 
 #[test]
