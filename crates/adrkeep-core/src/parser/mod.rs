@@ -144,8 +144,19 @@ impl ParseError {
     }
 }
 
+/// UTF-8 byte order mark that some Windows editors write at the start of a file.
+pub const UTF8_BOM: char = '\u{feff}';
+
+/// Returns `content` without a leading UTF-8 BOM.
+pub fn strip_bom(content: &str) -> &str {
+    content.strip_prefix(UTF8_BOM).unwrap_or(content)
+}
+
 /// Parses an in-memory ADR Markdown document, auto-detecting Format v2 vs Format v1.
+///
+/// A leading UTF-8 BOM is ignored.
 pub fn parse_adr_str(content: &str, file_path: &str) -> Result<AdrRecord, ParseError> {
+    let content = strip_bom(content);
     if has_frontmatter_prefix(content) {
         parse_v2_record(content, file_path)
     } else {
@@ -332,6 +343,51 @@ pub fn resolve_adr_target(
 
 #[cfg(test)]
 mod tests {
+    // Issue #80: a UTF-8 BOM must not change format detection.
+    #[test]
+    fn bom_prefixed_records_parse_in_both_formats() {
+        let v1 = "\u{feff}# BOM Title\r\n\r\n* Status: accepted\r\n* Date: 2020-01-01\r\n";
+        let rec = parse_adr_str(v1, "docs/adr/0004-bom-title.md").expect("v1");
+        assert_eq!(rec.title, "BOM Title");
+        let v2 = "\u{feff}---\nstatus: accepted\ndate: 2020-01-01\n---\n\n# BOM Two\n";
+        let rec = parse_adr_str(v2, "docs/adr/0005-bom-two.md").expect("v2");
+        assert_eq!(
+            rec.format_version,
+            crate::models::FormatVersion::V2Frontmatter
+        );
+    }
+
+    // Issue #147: MADR 3/4 status spellings normalize like Format v1.
+    #[test]
+    fn v2_status_spellings_normalize() {
+        let doc = |status: &str| format!("---\nstatus: {status}\ndate: 2020-01-01\n---\n\n# T\n");
+        let rec = parse_adr_str(&doc("Accepted"), "docs/adr/0001-t.md").expect("cap");
+        assert_eq!(rec.frontmatter.status, crate::models::AdrStatus::Accepted);
+        let rec = parse_adr_str(&doc("superseded by 0003"), "docs/adr/0001-t.md").expect("sup");
+        assert_eq!(rec.frontmatter.superseded_by.as_deref(), Some("0003"));
+        let rec = parse_adr_str(&doc("'deprecated: too slow'"), "docs/adr/0001-t.md").expect("dep");
+        assert_eq!(
+            rec.frontmatter.deprecation_reason.as_deref(),
+            Some("too slow")
+        );
+        let err = parse_adr_str(&doc("maybe"), "docs/adr/0001-t.md").expect_err("bad");
+        assert!(err.to_string().contains("maybe"), "{err}");
+        let null_link =
+            "---\nstatus: superseded by 0003\nsuperseded_by: null\ndate: 2020-01-01\n---\n\n# T\n";
+        let rec = parse_adr_str(null_link, "docs/adr/0001-t.md").expect("null");
+        assert_eq!(rec.frontmatter.superseded_by.as_deref(), Some("0003"));
+        let rec = parse_adr_str(&doc("superseded by 0003"), "docs/adr/0001-t.md").expect("sup");
+        let link = rec
+            .links
+            .iter()
+            .find(|l| l.target_numeric_id == "0003")
+            .expect("link");
+        assert_eq!(
+            link.line_number, 2,
+            "inferred link points at the status line"
+        );
+    }
+
     use super::*;
     use crate::models::{AdrStatus, FormatVersion};
     use proptest::prelude::*;
