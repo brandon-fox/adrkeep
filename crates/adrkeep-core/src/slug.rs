@@ -62,14 +62,37 @@ pub fn strip_title_number_prefix(title: &str) -> &str {
     sep.trim_start()
 }
 
-/// The slug a filename should carry for `title`: numbering prefixes are ignored.
-pub fn title_slug(title: &str) -> String {
-    slugify(strip_title_number_prefix(title))
+/// Longest slug adrkeep writes into a filename, so long titles never hit `ENAMETOOLONG`.
+pub const MAX_FILENAME_SLUG_LEN: usize = 80;
+
+/// Shortens `slug` to at most [`MAX_FILENAME_SLUG_LEN`] bytes, cutting at a word boundary.
+pub fn cap_slug(slug: &str) -> String {
+    if slug.len() <= MAX_FILENAME_SLUG_LEN {
+        return slug.to_string();
+    }
+    let head = &slug[..MAX_FILENAME_SLUG_LEN];
+    let cut = match head.rfind('-') {
+        Some(pos) if pos > 0 => &head[..pos],
+        _ => head,
+    };
+    cut.trim_end_matches('-').to_string()
 }
 
-/// Returns `true` when `slug` matches `title`, with or without its numbering prefix.
+/// Filename slug for a new record titled `title`: [`slugify`] capped by [`cap_slug`].
+pub fn filename_slug(title: &str) -> String {
+    cap_slug(&slugify(title))
+}
+
+/// The slug a filename should carry for `title`: numbering prefixes are ignored and the
+/// result is capped like [`filename_slug`].
+pub fn title_slug(title: &str) -> String {
+    filename_slug(strip_title_number_prefix(title))
+}
+
+/// Returns `true` when `slug` matches `title`, with or without its numbering prefix, capped
+/// or (for files written before the cap) in full.
 pub fn slug_matches_title(slug: &str, title: &str) -> bool {
-    slug == title_slug(title) || slug == slugify(title)
+    slug == title_slug(title) || slug == filename_slug(title) || slug == slugify(title)
 }
 
 /// Spells Latin letters that NFKD leaves undecomposed the way `unidecode`
@@ -100,7 +123,23 @@ fn transliterate(title: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{slug_matches_title, slugify, strip_title_number_prefix, title_slug};
+    use super::{
+        cap_slug, filename_slug, slug_matches_title, slugify, strip_title_number_prefix,
+        title_slug, MAX_FILENAME_SLUG_LEN,
+    };
+
+    // Issue #73: long titles produce bounded filenames, cut on a word boundary.
+    #[test]
+    fn filename_slugs_are_capped_on_word_boundaries() {
+        let long = "word ".repeat(10_000);
+        let slug = filename_slug(&long);
+        assert!(slug.len() <= MAX_FILENAME_SLUG_LEN, "{}", slug.len());
+        assert!(slug.starts_with("word-word") && !slug.ends_with('-'));
+        assert_eq!(cap_slug(&"a".repeat(200)).len(), MAX_FILENAME_SLUG_LEN);
+        assert_eq!(cap_slug("short-slug"), "short-slug");
+        assert!(slug_matches_title(&slug, &long));
+        assert!(slug_matches_title(&slugify(&long), &long));
+    }
     use proptest::prelude::*;
 
     // Issue #149: non-Latin scripts transliterate like python-slugify instead of vanishing.

@@ -57,6 +57,7 @@ pub fn render_audit_text(report: &AuditReport) -> String {
             f.rule_id, f.file_path, f.line_start, f.message
         );
     }
+    out = crate::text::terminal_safe(&out).into_owned();
     let _ = write!(
         &mut out,
         "Summary: {} error(s), {} warning(s), {} grandfathered across {} ADR record(s).",

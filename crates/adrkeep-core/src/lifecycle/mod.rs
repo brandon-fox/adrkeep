@@ -10,6 +10,7 @@
 pub mod baseline_audit;
 pub mod dag;
 pub mod index;
+pub mod lock;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -26,10 +27,10 @@ use crate::models::{
 };
 use crate::parser::lines::parse_filename_identity;
 use crate::parser::writer::{
-    apply_patch, atomic_write_str, migrate_v1_to_v2, stage_temp_file, MutationPatch,
+    apply_patch, atomic_create_str_like, atomic_write_str, migrate_v1_to_v2, stage_temp_file,
+    stage_temp_file_like, MutationPatch,
 };
 use crate::parser::{discover_adr_files, parse_adr_file, resolve_adr_target, ParseError};
-use crate::slug::slugify;
 use crate::templates::{render_archetype, resolve_archetype, TemplateError, TemplateRenderContext};
 
 use dag::SupersessionGraph;
@@ -228,6 +229,116 @@ pub(crate) fn atomic_write_rel(
     Ok(rel_path(repo_root, path))
 }
 
+/// Takes the ID-allocation lock when `records_dir` exists; a missing directory fails later
+/// with the caller's own, clearer error.
+fn lock_records(records_dir: &Path) -> Result<Option<lock::RecordsLock>, LifecycleError> {
+    if records_dir.is_dir() {
+        lock::RecordsLock::acquire(records_dir).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+/// Creates `path` (which must not exist) with `like`'s permissions, never overwriting a file
+/// that appeared after the caller's existence check.
+fn create_new_rel(
+    repo_root: &Path,
+    path: &Path,
+    like: Option<&Path>,
+    content: &str,
+) -> Result<String, LifecycleError> {
+    atomic_create_str_like(path, like, content).map_err(|source| {
+        if source.kind() == std::io::ErrorKind::AlreadyExists {
+            LifecycleError::AlreadyExists {
+                path: rel_path(repo_root, path),
+            }
+        } else {
+            LifecycleError::Io {
+                path: path.display().to_string(),
+                source,
+            }
+        }
+    })?;
+    Ok(rel_path(repo_root, path))
+}
+
+/// Like [`atomic_write_rel`] but keeps the permissions of `like` when `path` is new.
+fn write_like_rel(
+    repo_root: &Path,
+    path: &Path,
+    like: &Path,
+    content: &str,
+) -> Result<String, LifecycleError> {
+    let tmp =
+        stage_temp_file_like(path, Some(like), content).map_err(|source| LifecycleError::Io {
+            path: path.display().to_string(),
+            source,
+        })?;
+    tmp.persist(path).map_err(|err| LifecycleError::Io {
+        path: path.display().to_string(),
+        source: err.error,
+    })?;
+    Ok(rel_path(repo_root, path))
+}
+
+/// Rejects control characters (including CR/LF, ESC and C1 codes) in a single-line field, so
+/// a value can neither add Format v1 metadata bullets nor carry terminal escape sequences.
+pub fn validate_single_line(field: &str, value: &str) -> Result<(), LifecycleError> {
+    validate_text(field, value, false)
+}
+
+fn validate_text(field: &str, value: &str, multi_line: bool) -> Result<(), LifecycleError> {
+    let bad = value
+        .chars()
+        .find(|c| c.is_control() && !(multi_line && matches!(c, '\n' | '\r' | '\t')));
+    match bad {
+        None => Ok(()),
+        Some(c) => Err(LifecycleError::InvalidInput {
+            message: format!(
+                "{field} contains control character U+{:04X}, which is not allowed",
+                u32::from(c)
+            ),
+            hint: if multi_line {
+                "Remove escape and other control characters; newlines and tabs are fine here."
+                    .to_string()
+            } else {
+                "Use a single line of plain text without newlines or escape characters.".to_string()
+            },
+        }),
+    }
+}
+
+fn validate_draft_input(draft: &DraftInput) -> Result<(), LifecycleError> {
+    for (field, value) in [
+        ("archetype", draft.archetype.as_deref()),
+        ("review_after", draft.review_after.as_deref()),
+    ] {
+        if let Some(v) = value {
+            validate_text(field, v, false)?;
+        }
+    }
+    for (field, value) in [
+        ("context", draft.context.as_deref()),
+        ("decision", draft.decision.as_deref()),
+        ("consequences", draft.consequences.as_deref()),
+    ] {
+        if let Some(v) = value {
+            validate_text(field, v, true)?;
+        }
+    }
+    for (field, items) in [
+        ("owners", &draft.owners),
+        ("deciders", &draft.deciders),
+        ("tags", &draft.tags),
+        ("affects", &draft.affects),
+    ] {
+        for item in items {
+            validate_text(field, item, false)?;
+        }
+    }
+    Ok(())
+}
+
 fn read_str(path: &Path) -> Result<String, LifecycleError> {
     fs::read_to_string(path).map_err(|source| LifecycleError::Io {
         path: path.display().to_string(),
@@ -276,7 +387,7 @@ fn next_numeric_id(records_dir: &Path) -> Result<u32, LifecycleError> {
 
 fn non_empty_slug(rec: &AdrRecord) -> String {
     if rec.slug.is_empty() {
-        slugify(&rec.title)
+        crate::slug::filename_slug(&rec.title)
     } else {
         rec.slug.clone()
     }
@@ -457,7 +568,9 @@ pub fn propose_adr(
     format_override: Option<FormatVersion>,
 ) -> Result<LifecycleReport, LifecycleError> {
     let trimmed_title = title.trim();
-    let slug = slugify(trimmed_title);
+    validate_single_line("title", trimmed_title)?;
+    validate_draft_input(draft)?;
+    let slug = crate::slug::filename_slug(trimmed_title);
     if slug.is_empty() {
         return Err(LifecycleError::InvalidInput {
             message: format!("Title '{title}' yields an empty ASCII slug."),
@@ -470,6 +583,8 @@ pub fn propose_adr(
         path: records_dir.display().to_string(),
         source,
     })?;
+
+    let _lock = lock_records(&records_dir)?;
 
     let format = infer_repo_format(repo_root, &records_dir, cfg, format_override);
     let archetype_name = match draft
@@ -506,7 +621,7 @@ pub fn propose_adr(
         &today_iso(),
         draft,
     )?;
-    let mut affected = vec![atomic_write_rel(repo_root, &target, &content)?];
+    let mut affected = vec![create_new_rel(repo_root, &target, None, &content)?];
     let primary = parse_adr_file(repo_root, &target)?;
 
     let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
@@ -585,6 +700,7 @@ pub fn transition_proposed(
     }
 
     let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
     let src_path = match target {
         Some(q) if is_draft_placeholder(q) => {
             resolve_sole_path(repo_root, &records_dir, |rec| rec.is_draft_xxxx)?
@@ -630,7 +746,12 @@ pub fn transition_proposed(
     let updated = apply_patch(&raw, rec.format_version, &patch)?;
     // Write the numbered destination first, then unlink `XXXX-<slug>.md` so a crash
     // or disk error never leaves both files missing.
-    let mut affected = vec![atomic_write_rel(repo_root, &dest_path, &updated)?];
+    let written = if dest_path == src_path {
+        atomic_write_rel(repo_root, &dest_path, &updated)?
+    } else {
+        create_new_rel(repo_root, &dest_path, Some(&src_path), &updated)?
+    };
+    let mut affected = vec![written];
     let mut removed = Vec::new();
     if dest_path != src_path {
         fs::remove_file(&src_path).map_err(|source| LifecycleError::Io {
@@ -673,7 +794,11 @@ pub fn deprecate_adr(
     target: &str,
     reason: Option<&str>,
 ) -> Result<LifecycleReport, LifecycleError> {
+    if let Some(r) = reason {
+        validate_single_line("reason", r)?;
+    }
     let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
     let path = resolve_adr_target(repo_root, &records_dir, target)?;
     let rec = parse_adr_file(repo_root, &path)?;
 
@@ -732,6 +857,7 @@ pub fn supersede_adr(
     auto_accept_new: bool,
 ) -> Result<LifecycleReport, LifecycleError> {
     let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
     let old_path = resolve_adr_target(repo_root, &records_dir, old_target)?;
     let new_path = resolve_adr_target(repo_root, &records_dir, new_target)?;
     if old_path == new_path {
@@ -816,9 +942,11 @@ pub fn supersede_adr(
             source,
         })?;
     let new_tmp =
-        stage_temp_file(&new_dest_path, &new_updated).map_err(|source| LifecycleError::Io {
-            path: new_dest_path.display().to_string(),
-            source,
+        stage_temp_file_like(&new_dest_path, Some(&new_path), &new_updated).map_err(|source| {
+            LifecycleError::Io {
+                path: new_dest_path.display().to_string(),
+                source,
+            }
         })?;
 
     old_tmp
@@ -926,6 +1054,7 @@ pub fn sync_filenames_for(
     target: Option<&str>,
 ) -> Result<LifecycleReport, LifecycleError> {
     let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
     let target_canon = match target {
         Some(q) => Some(resolve_adr_target(repo_root, &records_dir, q)?),
         None => None,
@@ -1007,8 +1136,8 @@ pub fn sync_filenames_for(
         .iter()
         .map(|(src, dest)| Ok((src, dest, read_str(src)?)))
         .collect::<Result<Vec<_>, LifecycleError>>()?;
-    for (_, dest, content) in &staged {
-        affected.push(atomic_write_rel(repo_root, dest, content)?);
+    for (src, dest, content) in &staged {
+        affected.push(write_like_rel(repo_root, dest, src, content)?);
     }
     // Compare canonical paths: sources may come back resolved through a symlink
     // (e.g. macOS /var -> /private/var) while destinations are built unresolved.
@@ -1453,5 +1582,75 @@ mod tests {
             .unwrap_or("")
             .contains("Dry run: 1 record(s) would be migrated"));
         assert_eq!(std::fs::read_to_string(&path).expect("read"), legacy);
+    }
+
+    // Issue #76: parallel accepts must never hand out the same number.
+    #[test]
+    fn concurrent_accepts_assign_unique_ids() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        for i in 0..12 {
+            propose_adr(
+                dir.path(),
+                &cfg,
+                &format!("Parallel {i}"),
+                &DraftInput::default(),
+                None,
+            )
+            .expect("propose");
+        }
+        std::thread::scope(|scope| {
+            for i in 0..12 {
+                let (root, cfg) = (dir.path(), &cfg);
+                scope.spawn(move || {
+                    transition_proposed(
+                        root,
+                        cfg,
+                        Some(&format!("XXXX-parallel-{i}")),
+                        AdrStatus::Accepted,
+                    )
+                    .expect("accept");
+                });
+            }
+        });
+        let ids: Vec<String> = discover_adr_files(&dir.path().join("docs/adr"))
+            .expect("discover")
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy()[..4].to_string())
+            .collect();
+        let unique: BTreeSet<&String> = ids.iter().collect();
+        assert_eq!(unique.len(), ids.len(), "{ids:?}");
+        assert!(!dir
+            .path()
+            .join("docs/adr")
+            .join(lock::LOCK_FILE_NAME)
+            .exists());
+    }
+
+    // Issue #73: titles and reasons cannot smuggle metadata lines or escapes.
+    #[test]
+    fn control_characters_are_rejected_in_single_line_fields() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        for title in [
+            "Line one\n* Status: accepted",
+            "Red \u{1b}[31m",
+            "C1 \u{9b}x",
+        ] {
+            let err = propose_adr(dir.path(), &cfg, title, &DraftInput::default(), None)
+                .expect_err("control char");
+            assert_eq!(err.exit_code(), 2, "{title:?}");
+        }
+        let multi = DraftInput {
+            context: Some("line one\nline two\twith tab".to_string()),
+            ..Default::default()
+        };
+        propose_adr(dir.path(), &cfg, "Multi line ok", &multi, None).expect("newlines in body");
+        let bad_list = DraftInput {
+            tags: vec!["a\nb".to_string()],
+            ..Default::default()
+        };
+        assert!(propose_adr(dir.path(), &cfg, "Bad tag", &bad_list, None).is_err());
+        assert!(validate_single_line("reason", "bye\n* Status: accepted").is_err());
     }
 }

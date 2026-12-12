@@ -1,8 +1,9 @@
 """Then steps on files in the scratch repository and on ADR records read back via `inspect`."""
 
 import json
+import os
 
-from pytest_bdd import parsers, then
+from pytest_bdd import given, parsers, then, when
 from support import TYPES
 
 
@@ -82,3 +83,17 @@ def _(world, adr_id, status, fmt):
 @then(P("ADR {adr_id:q} remains {status:q} on disk"))
 def _(world, adr_id, status):
     assert world.inspect(adr_id)["frontmatter"]["status"] == status
+
+
+@then(P("file {rel:q} has POSIX mode {mode}"))
+def _(world, rel, mode):
+    if os.name != "posix":
+        return
+    actual = (world.repo / rel).stat().st_mode & 0o777
+    assert actual == int(mode, 8), f"{rel}: {oct(actual)} != {mode}"
+
+
+@given(P("file {rel:q} is read-only"))
+@when(P("I make file {rel:q} read-only"))
+def _(world, rel):
+    (world.repo / rel).chmod(0o444)
