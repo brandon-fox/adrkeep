@@ -193,7 +193,7 @@ fn is_helper_file(path: &Path, lower_name: &str) -> bool {
 }
 
 /// Lists sorted ADR `*.md` paths inside `records_dir`, skipping non-ADR helper files
-/// (see [`is_helper_file`]).
+/// (see `is_helper_file`).
 ///
 /// Returns an empty `Vec` when `records_dir` does not exist yet.
 pub fn discover_adr_files(records_dir: &Path) -> Result<Vec<PathBuf>, std::io::Error> {

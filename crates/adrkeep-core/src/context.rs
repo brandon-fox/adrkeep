@@ -845,6 +845,38 @@ mod tests {
     }
 
     #[test]
+    fn every_collision_group_is_reported_in_id_then_path_order() {
+        let (dir, cfg) = setup_sample_repo();
+        for name in [
+            "0003-z.md",
+            "0003-a.md",
+            "0001-y.md",
+            "0001-b.md",
+            "0001-m.md",
+        ] {
+            write_v2(dir.path(), name, "accepted", "");
+        }
+        let msg = resolve_context(dir.path(), &cfg, &ContextQuery::default())
+            .expect_err("ambiguous")
+            .to_diagnostic()
+            .message;
+        let order: Vec<usize> = [
+            "0001-b.md",
+            "0001-m.md",
+            "0001-y.md",
+            "0003-a.md",
+            "0003-z.md",
+        ]
+        .iter()
+        .map(|n| {
+            msg.find(n)
+                .unwrap_or_else(|| panic!("{n} missing from {msg}"))
+        })
+        .collect();
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "{msg}");
+    }
+
+    #[test]
     fn resolves_scoped_decisions_chains_superseded_and_enforces_invariant_i6() {
         let (dir, cfg) = setup_sample_repo();
 

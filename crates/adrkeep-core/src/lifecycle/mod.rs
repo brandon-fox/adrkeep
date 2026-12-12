@@ -99,7 +99,8 @@ pub enum LifecycleError {
 
 /// Remediation for duplicate numeric IDs: there is no renumber command, so it is a manual fix.
 pub const DUPLICATE_ID_HINT: &str = "Rename all but one file of each pair to an unused 4-digit ID by hand, \
-update `supersedes` / `superseded_by` / `relates_to` references to the renamed record, then rerun `adrkeep audit`.";
+update `supersedes` / `superseded_by` / `relates_to` references and `ADR-NNNN` citations in source comments \
+that meant the renamed record, then rerun `adrkeep audit`.";
 
 fn describe_collisions(collisions: &[(String, Vec<String>)]) -> String {
     collisions
