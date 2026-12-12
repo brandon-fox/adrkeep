@@ -188,7 +188,6 @@ pub enum LinkRelation {
     Supersedes,
     SupersededBy,
     RelatesTo,
-    Amends,
 }
 
 /// Individual cross-ADR relationship entry with its source line number.
@@ -510,6 +509,11 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
         "index",
         "M2",
         "Regenerate index.md across all statuses with optional Mermaid lineage",
+    ),
+    (
+        "graph",
+        "M6",
+        "Emit the decision lineage graph as Mermaid or nodes and edges (experimental)",
     ),
     (
         "sync",

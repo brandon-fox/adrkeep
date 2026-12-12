@@ -14,7 +14,7 @@ Usage: adrkeep [OPTIONS] <COMMAND>
 
 Commands:
   capabilities      Discover CLI commands, audit rules, and resolved configuration
-  schema            Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit)
+  schema            Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit|release|graph)
   config            Inspect or mutate repository configuration (list | get KEY | set KEY VALUE)
   inspect           Parse and inspect a single ADR record by numeric ID, slug, or file path
   list              Discover and list ADR records in the configured records directory
@@ -27,6 +27,7 @@ Commands:
   deprecate         Deprecate an accepted ADR with date and optional reason
   supersede         Atomically supersede an accepted ADR with bidirectional DAG validation
   index             Regenerate ADR index.md across all statuses [alias: toc]
+  graph             Print the decision lineage graph as Mermaid, or nodes and edges with --json (experimental)
   sync              Synchronize ADR filenames with their # Title heading slug
   migrate           Migrate legacy Format v1 MADR 2.1.2 ADRs to Format v2 YAML frontmatter
   release           Read-only release readiness gates and bump recommendation (release-please owns the release)
@@ -80,7 +81,7 @@ Options:
 ### `adrkeep schema`
 
 ```text
-Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit)
+Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit|release|graph)
 
 Usage: adrkeep schema [OPTIONS] <NAME>
 
@@ -359,6 +360,24 @@ Usage: adrkeep index [OPTIONS]
 
 Options:
       --mermaid                    Include a Mermaid flowchart lineage graph
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
+  -h, --help                       Print help
+```
+
+### `adrkeep graph`
+
+```text
+Print the decision lineage graph as Mermaid, or nodes and edges with --json (experimental)
+
+Usage: adrkeep graph [OPTIONS] [ID]
+
+Arguments:
+  [ID]  Limit to one decision's supersession chain and its direct links (ID, e.g. 0002 or ADR-0002)
+
+Options:
       --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json

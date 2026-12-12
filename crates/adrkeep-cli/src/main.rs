@@ -98,7 +98,7 @@ enum Commands {
     /// Discover CLI commands, audit rules, and resolved configuration
     Capabilities,
 
-    /// Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit)
+    /// Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit|release|graph)
     Schema {
         /// Schema target name
         name: String,
@@ -213,6 +213,12 @@ enum Commands {
         mermaid: bool,
     },
 
+    /// Print the decision lineage graph as Mermaid, or nodes and edges with --json (experimental)
+    Graph {
+        /// Limit to one decision's supersession chain and its direct links (ID, e.g. 0002 or ADR-0002)
+        id: Option<String>,
+    },
+
     /// Synchronize ADR filenames with their # Title heading slug
     Sync,
 
@@ -309,6 +315,7 @@ impl Commands {
             Self::Deprecate { .. } => "deprecate",
             Self::Supersede { .. } => "supersede",
             Self::Index { .. } => "index",
+            Self::Graph { .. } => "graph",
             Self::Sync => "sync",
             Self::Migrate { .. } => "migrate",
             Self::Audit { .. } => "audit",
@@ -832,6 +839,7 @@ fn main() -> ExitCode {
             git,
         } => run_supersede(ctx, &old_target, &new_target, accept, git.into()),
         Commands::Index { mermaid } => run_index(ctx, mermaid),
+        Commands::Graph { id } => commands_context::run_graph(ctx, id.as_deref()),
         Commands::Sync => run_sync(ctx),
         Commands::Migrate {
             target,

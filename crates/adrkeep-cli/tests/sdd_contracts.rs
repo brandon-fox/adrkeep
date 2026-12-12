@@ -263,6 +263,17 @@ fn lifecycle_commands_conform_to_envelope_and_lifecycle_result_schemas() {
             );
         }
     }
+
+    let graph_schema = load_schema("graph.schema.json");
+    let (ok, env) = run_adr_json(&["--repo-root", root, "graph", "--json"]);
+    assert!(ok, "graph failed: {env}");
+    validate_against_schema(&env, &envelope_schema, "$");
+    validate_against_schema(&env["data"], &graph_schema, "$.data");
+    assert!(env["data"]["edges"]
+        .as_array()
+        .expect("edges")
+        .iter()
+        .any(|e| e["relation"] == "supersedes" && e["to"] == "0001"));
 }
 
 #[test]

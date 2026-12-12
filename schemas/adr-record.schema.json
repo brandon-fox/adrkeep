@@ -86,7 +86,7 @@
           "target_numeric_id": { "type": "string" },
           "relation_type": {
             "type": "string",
-            "enum": ["supersedes", "superseded_by", "relates_to", "amends"]
+            "enum": ["supersedes", "superseded_by", "relates_to"]
           },
           "is_reciprocal": { "type": "boolean" },
           "line_number": { "type": "integer", "minimum": 1 }
