@@ -149,7 +149,11 @@ pub struct AdrFrontmatter {
     pub archetype: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub owners: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        alias = "decision-makers"
+    )]
     pub deciders: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
@@ -387,6 +391,9 @@ pub struct ArchetypeDescriptor {
     pub max_ttl_days: Option<u32>,
     pub required_frontmatter_keys: Vec<String>,
     pub required_sections: Vec<String>,
+    /// `true` when this archetype is the configured `default_archetype`.
+    #[serde(default)]
+    pub active: bool,
 }
 
 /// Milestone implementation status advertised by `adr capabilities --json`.

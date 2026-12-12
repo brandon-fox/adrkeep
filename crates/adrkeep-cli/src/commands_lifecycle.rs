@@ -20,6 +20,7 @@ use adrkeep_core::models::{
     LifecycleReport,
 };
 use adrkeep_core::slug::slugify;
+use adrkeep_core::templates::resolve_archetype;
 use clap::Args;
 
 #[derive(Debug, Clone, Copy)]
@@ -241,7 +242,14 @@ pub(crate) fn run_init(
     format_flag: Option<&str>,
     agents: bool,
     mcp: bool,
+    template: Option<&str>,
 ) -> ExitCode {
+    let mut chosen_cfg = ctx.cfg.clone();
+    if let Some(name) = template {
+        if let Err(code) = apply_template_flag(&ctx, name, &mut chosen_cfg) {
+            return code;
+        }
+    }
     let format = match format_flag {
         Some(raw) => match raw.trim().to_ascii_lowercase().as_str() {
             "v1" | "v1_madr2" | "madr1" => FormatVersion::V1Madr2,
@@ -278,7 +286,7 @@ pub(crate) fn run_init(
 
     let mut result = init_repo(
         ctx.repo_root,
-        ctx.cfg,
+        &chosen_cfg,
         format,
         format == FormatVersion::V2Frontmatter,
     );
@@ -312,6 +320,50 @@ pub(crate) fn run_init(
         }
     }
     emit_lifecycle_result("init", ctx.json_mode, result)
+}
+
+/// Validates `--template` before any file is written and records it as `default_archetype`.
+fn apply_template_flag(
+    ctx: &CmdContext<'_>,
+    name: &str,
+    chosen_cfg: &mut ResolvedConfig,
+) -> Result<(), ExitCode> {
+    let fail = |code: &str, message: String, hint: &str| {
+        emit_diagnostics(
+            "init",
+            2,
+            ctx.json_mode,
+            vec![Diagnostic {
+                code: code.to_string(),
+                severity: AuditSeverity::Error,
+                file_path: None,
+                line_start: None,
+                line_end: None,
+                message,
+                remediation_hint: Some(hint.to_string()),
+            }],
+        )
+    };
+    let trimmed = name.trim();
+    if resolve_archetype(ctx.repo_root, ctx.cfg, trimmed).is_err() {
+        return Err(fail(
+            "UNKNOWN_TEMPLATE",
+            format!("Unknown template '{name}'."),
+            "Pick a name listed by `adrkeep templates list`.",
+        ));
+    }
+    if ctx.repo_root.join(".adr.toml").exists() && ctx.cfg.default_archetype != trimmed {
+        return Err(fail(
+            "TEMPLATE_CONFLICT",
+            format!(
+                "Repository already configures template '{}'; refusing to change it to '{trimmed}' via init.",
+                ctx.cfg.default_archetype
+            ),
+            "Edit `default_archetype` in .adr.toml, or re-run init in a new repository.",
+        ));
+    }
+    chosen_cfg.default_archetype = trimmed.to_string();
+    Ok(())
 }
 
 #[derive(Debug, serde::Deserialize, Default)]
