@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "adrkeep": {
+      "command": "adrkeep",
+      "args": ["mcp"]
+    }
+  }
+}

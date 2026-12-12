@@ -83,6 +83,10 @@ pyadr --version
 git-adr --version
 ```
 
+### Agent Integrations (Experimental)
+
+`adrkeep init --agents` wires one repository for Claude Code, Gemini CLI and tools that read `AGENTS.md`. To install the ADR skills and MCP server once per machine instead, add the Claude Code plugin (`/plugin marketplace add brandon-fox/adrkeep`, then `/plugin install adrkeep@adrkeep`) or the Gemini CLI extension in `integrations/gemini-extension/`. See the [agent guide](https://github.com/brandon-fox/adrkeep/blob/main/docs/guides/agent-native-and-mcp.md) for details. Both need `adrkeep` on `PATH`.
+
 ### Development Environment (Dev Container & Antigravity)
 
 * **Dev Container (VS Code / GitHub Codespaces):** Open the repository in a Dev Container using [`.devcontainer/devcontainer.json`](https://github.com/brandon-fox/adrkeep/blob/main/.devcontainer/devcontainer.json). It provisions Ubuntu 24.04 with Rust stable (`rustfmt`, `clippy`), Python 3.12, `gh`, and runs [`scripts/setup-env.sh`](https://github.com/brandon-fox/adrkeep/blob/main/scripts/setup-env.sh) via `postCreateCommand`.

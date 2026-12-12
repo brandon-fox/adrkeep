@@ -130,6 +130,32 @@ An existing `GEMINI.md` or `CLAUDE.md` gains the import once and is otherwise le
 
 ---
 
+## 6a. Per-Machine Install: Claude Code Plugin & Gemini CLI Extension
+
+To give every repository on a machine the same skills and MCP server without running `init --agents` in each, install the packaged integration. Both are experimental (ADR-0008) and only wire `adrkeep mcp`: install the `adrkeep` binary separately and keep it on `PATH`.
+
+**Claude Code** (plugin from this repository's marketplace):
+
+```text
+/plugin marketplace add brandon-fox/adrkeep
+/plugin install adrkeep@adrkeep
+```
+
+Skills appear as `adrkeep:adr-guardrails`, `adrkeep:adr-propose`, `adrkeep:adr-lifecycle` and `adrkeep:adr-review`, and the MCP server as `plugin:adrkeep:adrkeep`. The plugin has no fixed version, so `claude plugin update` picks up every commit.
+
+**Gemini CLI** (extension from a local checkout; Gemini installs extensions only from a repository root or a local path, and this repository's root holds its contributor `GEMINI.md`):
+
+```bash
+git clone https://github.com/brandon-fox/adrkeep
+gemini extensions install ./adrkeep/integrations/gemini-extension
+```
+
+`gemini extensions list` then shows the `adrkeep` MCP server and the four skills.
+
+The packaged `SKILL.md` files are generated copies of `crates/adrkeep-core/skills/`; `cargo test` fails if they drift (`UPDATE_PACKAGES=1 cargo test -p adrkeep-cli --test packaged_integrations` regenerates them).
+
+---
+
 ## 7. Built-In Stdio MCP Server (`adrkeep mcp`)
 
 `adrkeep mcp` runs a newline-delimited JSON-RPC 2.0 Model Context Protocol server over `stdin`/`stdout` with zero HTTP/async dependencies (`crates/adrkeep-mcp`).

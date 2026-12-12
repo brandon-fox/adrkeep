@@ -1,0 +1,10 @@
+{
+  "name": "adrkeep",
+  "description": "ADR skills (guardrails, propose, lifecycle, review) and the adrkeep MCP server. Needs adrkeep on PATH.",
+  "author": {
+    "name": "Brandon Fox"
+  },
+  "homepage": "https://github.com/brandon-fox/adrkeep",
+  "repository": "https://github.com/brandon-fox/adrkeep",
+  "license": "MIT"
+}
