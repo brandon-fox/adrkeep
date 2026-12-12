@@ -13,7 +13,8 @@ Checks before submitting:
 * `InstallerSha256` is the `.zip` line of the release's `SHA256SUMS.txt`, upper-cased.
 
 `Microsoft.VCRedist.2015+.x64` is a dependency because the 0.1.0 executables link the MSVC
-runtime dynamically. Drop it from the first manifest built with a static CRT.
+runtime dynamically. Releases built after `.cargo/config.toml` set `+crt-static` don't need it;
+check with `strings adrkeep.exe | grep -i vcruntime` before dropping it.
 
 Once the package is in winget-pkgs, this folder has served its purpose; delete it rather
 than keep two copies of the manifest.
