@@ -1,6 +1,6 @@
 """#107: CHANGELOG commit links are checked against git history, not over HTTP."""
 
-import subprocess
+import contextlib
 import sys
 import tempfile
 import unittest
@@ -15,8 +15,12 @@ import check_changelog_commits as ccc
 SHA = "a512ee536b162ce05fe322ea8f1f66b310cfacaf"
 
 
-def git(cwd, *args):
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+@contextlib.contextmanager
+def tempfile_changelog(text):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "CHANGELOG.md"
+        path.write_text(text, encoding="utf-8")
+        yield str(path)
 
 
 class Extraction(unittest.TestCase):
@@ -31,26 +35,18 @@ class Extraction(unittest.TestCase):
 
 
 class Verification(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.repo = Path(self.tmp.name)
-        git(self.repo, "init", "-q")
-        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "x")
-        self.head = git(self.repo, "rev-parse", "HEAD")
+    known = (SHA, "0123456789abcdef0123456789abcdef01234567")
 
-    def tearDown(self):
-        self.tmp.cleanup()
+    def test_full_and_abbreviated_shas_resolve_and_made_up_ones_fail(self):
+        made_up = "f" * 40
+        self.assertEqual(ccc.missing_commits([SHA, "a512ee5", made_up, "fffffff"], self.known), [made_up, "fffffff"])
 
-    def test_existing_commit_passes_and_made_up_sha_fails(self):
-        made_up = "0123456789abcdef0123456789abcdef01234567"
-        self.assertEqual(ccc.missing_commits([self.head, made_up], self.repo), [made_up])
-
-    def test_main_reports_missing_commits_with_exit_1(self):
-        changelog = self.repo / "CHANGELOG.md"
-        changelog.write_text(f"* x (https://github.com/brandon-fox/adrkeep/commit/{'f' * 40})\n")
-        self.assertEqual(ccc.main([str(changelog), "--repo", str(self.repo)]), 1)
-        changelog.write_text(f"* x (https://github.com/brandon-fox/adrkeep/commit/{self.head})\n")
-        self.assertEqual(ccc.main([str(changelog), "--repo", str(self.repo)]), 0)
+    def test_main_exit_codes(self):
+        with tempfile_changelog(f"* x (https://github.com/brandon-fox/adrkeep/commit/{'f' * 40})\n") as path:
+            self.assertEqual(ccc.main([path], stdin=list(self.known)), 1)
+            self.assertEqual(ccc.main([path], stdin=[]), 2)
+        with tempfile_changelog(f"* x (https://github.com/brandon-fox/adrkeep/commit/{SHA})\n") as path:
+            self.assertEqual(ccc.main([path], stdin=list(self.known)), 0)
 
 
 class LinksWorkflow(unittest.TestCase):
@@ -63,7 +59,9 @@ class LinksWorkflow(unittest.TestCase):
 
     def test_commit_links_are_checked_offline_not_by_lychee(self):
         runs = [s.get("run", "") for s in self.steps]
-        self.assertTrue(any("scripts/check_changelog_commits.py" in r for r in runs))
+        self.assertTrue(
+            any("git rev-list --all | python3 scripts/check_changelog_commits.py CHANGELOG.md" in r for r in runs)
+        )
         lychee = next(r for r in runs if r.startswith("lychee"))
         self.assertIn("--exclude '^https://github\\.com/brandon-fox/adrkeep/commit/'", lychee)
 

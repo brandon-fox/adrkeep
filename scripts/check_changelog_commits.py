@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Fail when CHANGELOG.md links a commit of this repository that git history does not hold.
 
-lychee skips these links (github.com answers them with random 503s, #107); this checks
-each SHA with `git cat-file -e`, so it needs a full-history checkout (fetch-depth: 0).
+lychee skips these links (github.com answers them with random 503s, #107). This checks each
+SHA against the commit list read from stdin, so it runs no subprocess and needs a
+full-history checkout (fetch-depth: 0):
 
-Usage: check_changelog_commits.py [CHANGELOG.md] [--repo PATH]
+    git rev-list --all | python3 scripts/check_changelog_commits.py CHANGELOG.md
 """
 
 from __future__ import annotations
 
 import argparse
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -23,24 +23,22 @@ def commit_shas(markdown: str) -> list[str]:
     return list(dict.fromkeys(_COMMIT_LINK.findall(markdown)))
 
 
-def missing_commits(shas: list[str], repo: Path) -> list[str]:
-    missing = []
-    for sha in shas:
-        found = subprocess.run(
-            ["git", "cat-file", "-e", f"{sha}^{{commit}}"], cwd=repo, capture_output=True, check=False
-        )
-        if found.returncode != 0:
-            missing.append(sha)
-    return missing
+def missing_commits(shas: list[str], known: list[str]) -> list[str]:
+    """SHAs (full or abbreviated) that are not a prefix of any commit in `known`."""
+    known = [k.strip().lower() for k in known if k.strip()]
+    return [sha for sha in shas if not any(k.startswith(sha) for k in known)]
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, stdin: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("changelog", nargs="?", default="CHANGELOG.md")
-    parser.add_argument("--repo", default=".")
     args = parser.parse_args(argv)
     shas = commit_shas(Path(args.changelog).read_text(encoding="utf-8"))
-    missing = missing_commits(shas, Path(args.repo))
+    known = sys.stdin.read().split() if stdin is None else stdin
+    if shas and not known:
+        print("no commits on stdin; pipe in `git rev-list --all`", file=sys.stderr)
+        return 2
+    missing = missing_commits(shas, known)
     for sha in missing:
         print(f"{args.changelog}: commit {sha} is not in git history", file=sys.stderr)
     print(f"{len(shas) - len(missing)}/{len(shas)} commit links resolve in git history")
