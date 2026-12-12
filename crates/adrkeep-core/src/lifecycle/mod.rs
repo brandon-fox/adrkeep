@@ -31,7 +31,6 @@ use crate::parser::writer::{
     stage_temp_file_like, MutationPatch,
 };
 use crate::parser::{discover_adr_files, parse_adr_file, resolve_adr_target, ParseError};
-use crate::slug::slugify;
 use crate::templates::{render_archetype, resolve_archetype, TemplateError, TemplateRenderContext};
 
 use dag::SupersessionGraph;
@@ -282,6 +281,64 @@ fn write_like_rel(
     Ok(rel_path(repo_root, path))
 }
 
+/// Rejects control characters (including CR/LF, ESC and C1 codes) in a single-line field, so
+/// a value can neither add Format v1 metadata bullets nor carry terminal escape sequences.
+pub fn validate_single_line(field: &str, value: &str) -> Result<(), LifecycleError> {
+    validate_text(field, value, false)
+}
+
+fn validate_text(field: &str, value: &str, multi_line: bool) -> Result<(), LifecycleError> {
+    let bad = value
+        .chars()
+        .find(|c| c.is_control() && !(multi_line && matches!(c, '\n' | '\r' | '\t')));
+    match bad {
+        None => Ok(()),
+        Some(c) => Err(LifecycleError::InvalidInput {
+            message: format!(
+                "{field} contains control character U+{:04X}, which is not allowed",
+                u32::from(c)
+            ),
+            hint: if multi_line {
+                "Remove escape and other control characters; newlines and tabs are fine here."
+                    .to_string()
+            } else {
+                "Use a single line of plain text without newlines or escape characters.".to_string()
+            },
+        }),
+    }
+}
+
+fn validate_draft_input(draft: &DraftInput) -> Result<(), LifecycleError> {
+    for (field, value) in [
+        ("archetype", draft.archetype.as_deref()),
+        ("review_after", draft.review_after.as_deref()),
+    ] {
+        if let Some(v) = value {
+            validate_text(field, v, false)?;
+        }
+    }
+    for (field, value) in [
+        ("context", draft.context.as_deref()),
+        ("decision", draft.decision.as_deref()),
+        ("consequences", draft.consequences.as_deref()),
+    ] {
+        if let Some(v) = value {
+            validate_text(field, v, true)?;
+        }
+    }
+    for (field, items) in [
+        ("owners", &draft.owners),
+        ("deciders", &draft.deciders),
+        ("tags", &draft.tags),
+        ("affects", &draft.affects),
+    ] {
+        for item in items {
+            validate_text(field, item, false)?;
+        }
+    }
+    Ok(())
+}
+
 fn read_str(path: &Path) -> Result<String, LifecycleError> {
     fs::read_to_string(path).map_err(|source| LifecycleError::Io {
         path: path.display().to_string(),
@@ -330,7 +387,7 @@ fn next_numeric_id(records_dir: &Path) -> Result<u32, LifecycleError> {
 
 fn non_empty_slug(rec: &AdrRecord) -> String {
     if rec.slug.is_empty() {
-        slugify(&rec.title)
+        crate::slug::filename_slug(&rec.title)
     } else {
         rec.slug.clone()
     }
@@ -511,7 +568,9 @@ pub fn propose_adr(
     format_override: Option<FormatVersion>,
 ) -> Result<LifecycleReport, LifecycleError> {
     let trimmed_title = title.trim();
-    let slug = slugify(trimmed_title);
+    validate_single_line("title", trimmed_title)?;
+    validate_draft_input(draft)?;
+    let slug = crate::slug::filename_slug(trimmed_title);
     if slug.is_empty() {
         return Err(LifecycleError::InvalidInput {
             message: format!("Title '{title}' yields an empty ASCII slug."),
@@ -735,6 +794,9 @@ pub fn deprecate_adr(
     target: &str,
     reason: Option<&str>,
 ) -> Result<LifecycleReport, LifecycleError> {
+    if let Some(r) = reason {
+        validate_single_line("reason", r)?;
+    }
     let records_dir = repo_root.join(&cfg.records_dir);
     let _lock = lock_records(&records_dir)?;
     let path = resolve_adr_target(repo_root, &records_dir, target)?;
@@ -1563,5 +1625,32 @@ mod tests {
             .join("docs/adr")
             .join(lock::LOCK_FILE_NAME)
             .exists());
+    }
+
+    // Issue #73: titles and reasons cannot smuggle metadata lines or escapes.
+    #[test]
+    fn control_characters_are_rejected_in_single_line_fields() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        for title in [
+            "Line one\n* Status: accepted",
+            "Red \u{1b}[31m",
+            "C1 \u{9b}x",
+        ] {
+            let err = propose_adr(dir.path(), &cfg, title, &DraftInput::default(), None)
+                .expect_err("control char");
+            assert_eq!(err.exit_code(), 2, "{title:?}");
+        }
+        let multi = DraftInput {
+            context: Some("line one\nline two\twith tab".to_string()),
+            ..Default::default()
+        };
+        propose_adr(dir.path(), &cfg, "Multi line ok", &multi, None).expect("newlines in body");
+        let bad_list = DraftInput {
+            tags: vec!["a\nb".to_string()],
+            ..Default::default()
+        };
+        assert!(propose_adr(dir.path(), &cfg, "Bad tag", &bad_list, None).is_err());
+        assert!(validate_single_line("reason", "bye\n* Status: accepted").is_err());
     }
 }
