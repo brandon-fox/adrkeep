@@ -40,8 +40,9 @@ RULES = (
         ),
         ALL,
     ),
-    # Workflows no PR job exercises; zizmor (always on) covers them.
-    ((".github/workflows/*", ".github/dependabot.yml", ".github/actions/*"), NONE),
+    # Workflows no PR job exercises; zizmor (always on) covers them. The perf report script
+    # only feeds maintenance.yml; the always-on CI self-test covers it.
+    ((".github/workflows/*", ".github/dependabot.yml", ".github/actions/*", "scripts/ci_perf.py"), NONE),
     # Rust sources and everything the Rust tests read.
     (
         ("crates/*", "Cargo.toml", "Cargo.lock", ".cargo/*", "rust-toolchain*", "rustfmt.toml", "clippy.toml"),
