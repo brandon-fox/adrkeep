@@ -356,22 +356,82 @@ fn migrate_v1_body(raw: &str, file_path: &str) -> Result<String, ParseError> {
     Ok(format!("---{eol}{yaml}---{eol}{eol}{body}"))
 }
 
+/// Picks the permissions a rewritten file should keep: those of `target` when it exists, else
+/// those of `like` (the file it replaces, e.g. a renamed draft). A read-only reference file is
+/// refused rather than silently replaced.
+fn reference_permissions(
+    target: &Path,
+    like: Option<&Path>,
+) -> Result<Option<std::fs::Permissions>, std::io::Error> {
+    let reference = if target.exists() {
+        Some(target)
+    } else {
+        like.filter(|p| p.exists())
+    };
+    let Some(path) = reference else {
+        return Ok(None);
+    };
+    let perms = std::fs::metadata(path)?.permissions();
+    if perms.readonly() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!("refusing to replace read-only file '{}'", path.display()),
+        ));
+    }
+    Ok(Some(perms))
+}
+
 /// Stages `content` into a flushed [`NamedTempFile`] inside `target`'s parent directory.
 ///
 /// Creating the temp file in the same directory guarantees `persist()` executes
-/// an atomic same-filesystem `rename` without `EXDEV` cross-device errors.
-pub fn stage_temp_file(target: &Path, content: &str) -> Result<NamedTempFile, std::io::Error> {
+/// an atomic same-filesystem `rename` without `EXDEV` cross-device errors. The temp file
+/// takes the permissions of `target` (or `like`) when one exists, and otherwise the
+/// default for new files (`0666` minus the umask on Unix), never tempfile's private `0600`.
+pub fn stage_temp_file_like(
+    target: &Path,
+    like: Option<&Path>,
+    content: &str,
+) -> Result<NamedTempFile, std::io::Error> {
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
-    let mut tmp = NamedTempFile::new_in(parent)?;
+    let perms = reference_permissions(target, like)?;
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        builder.permissions(std::fs::Permissions::from_mode(0o666));
+    }
+    let mut tmp = builder.tempfile_in(parent)?;
+    if let Some(perms) = perms {
+        std::fs::set_permissions(tmp.path(), perms)?;
+    }
     tmp.write_all(content.as_bytes())?;
     tmp.flush()?;
     Ok(tmp)
+}
+
+/// [`stage_temp_file_like`] keeping `target`'s own permissions.
+pub fn stage_temp_file(target: &Path, content: &str) -> Result<NamedTempFile, std::io::Error> {
+    stage_temp_file_like(target, None, content)
 }
 
 /// Atomically writes `content` to `target` via [`stage_temp_file`] + `persist`.
 pub fn atomic_write_str(target: &Path, content: &str) -> Result<(), std::io::Error> {
     let tmp = stage_temp_file(target, content)?;
     tmp.persist(target).map_err(|err| err.error)?;
+    Ok(())
+}
+
+/// Atomically creates `target`, which must not exist yet, with the permissions of `like`.
+///
+/// Uses `persist_noclobber`, so a file that appears between a caller's existence check and
+/// this write is never overwritten (`ErrorKind::AlreadyExists`).
+pub fn atomic_create_str_like(
+    target: &Path,
+    like: Option<&Path>,
+    content: &str,
+) -> Result<(), std::io::Error> {
+    let tmp = stage_temp_file_like(target, like, content)?;
+    tmp.persist_noclobber(target).map_err(|err| err.error)?;
     Ok(())
 }
 
