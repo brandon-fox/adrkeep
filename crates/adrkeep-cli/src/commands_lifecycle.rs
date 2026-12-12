@@ -245,11 +245,6 @@ pub(crate) fn run_init(
     template: Option<&str>,
 ) -> ExitCode {
     let mut chosen_cfg = ctx.cfg.clone();
-    if let Some(name) = template {
-        if let Err(code) = apply_template_flag(&ctx, name, &mut chosen_cfg) {
-            return code;
-        }
-    }
     let format = match format_flag {
         Some(raw) => match raw.trim().to_ascii_lowercase().as_str() {
             "v1" | "v1_madr2" | "madr1" => FormatVersion::V1Madr2,
@@ -284,6 +279,11 @@ pub(crate) fn run_init(
         }
     };
 
+    if let Some(name) = template {
+        if let Err(code) = apply_template_flag(&ctx, name, format, &mut chosen_cfg) {
+            return code;
+        }
+    }
     let mut result = init_repo(
         ctx.repo_root,
         &chosen_cfg,
@@ -326,6 +326,7 @@ pub(crate) fn run_init(
 fn apply_template_flag(
     ctx: &CmdContext<'_>,
     name: &str,
+    format: FormatVersion,
     chosen_cfg: &mut ResolvedConfig,
 ) -> Result<(), ExitCode> {
     let fail = |code: &str, message: String, hint: &str| {
@@ -350,6 +351,14 @@ fn apply_template_flag(
             "UNKNOWN_TEMPLATE",
             format!("Unknown template '{name}'."),
             "Pick a name listed by `adrkeep templates list`.",
+        ));
+    }
+    // Only `.adr.toml` can record the choice; refuse layouts where it would be dropped.
+    if format != FormatVersion::V2Frontmatter || ctx.repo_root.join(".adr").exists() {
+        return Err(fail(
+            "TEMPLATE_UNSUPPORTED",
+            format!("Cannot record template '{trimmed}' for this repository layout."),
+            "Use Format v2 with a `.adr.toml` (no legacy `.adr` file), or omit --template.",
         ));
     }
     if ctx.repo_root.join(".adr.toml").exists() && ctx.cfg.default_archetype != trimmed {

@@ -117,14 +117,28 @@ const MADR_PLACEHOLDERS: &[&str] = &[
     "{YYYY-MM-DD",
 ];
 
-const TPL_MADR2: &str = "\
+// Optional v2 metadata shared by every MADR archetype so `propose` flags (owners, tags,
+// affects, review_after) survive rendering instead of being silently dropped.
+macro_rules! madr_meta {
+    () => {
+        "{% if owners %}owners:\n{% for o in owners %}  - {{ o | tojson }}\n{% endfor %}{% endif %}\
+{% if tags %}tags:\n{% for t in tags %}  - {{ t | tojson }}\n{% endfor %}{% endif %}\
+{% if affects %}affects:\n{% for a in affects %}  - {{ a | tojson }}\n{% endfor %}{% endif %}\
+{% if review_after %}review_after: {{ review_after }}\n{% endif %}"
+    };
+}
+
+const TPL_MADR2: &str = concat!(
+    "\
 ---
 status: {{ status }}
 date: {{ date }}
 archetype: madr-2
 {% if deciders %}deciders:
 {% for d in deciders %}  - {{ d | tojson }}
-{% endfor %}{% endif %}---
+{% endfor %}{% endif %}",
+    madr_meta!(),
+    "---
 
 # {{ title }}
 
@@ -147,16 +161,20 @@ archetype: madr-2
 ### Positive Consequences
 
 {{ consequences }}
-";
+"
+);
 
-const TPL_MADR3: &str = "\
+const TPL_MADR3: &str = concat!(
+    "\
 ---
 status: {{ status }}
 date: {{ date }}
 archetype: madr-3
 {% if deciders %}deciders:
 {% for d in deciders %}  - {{ d | tojson }}
-{% endfor %}{% endif %}---
+{% endfor %}{% endif %}",
+    madr_meta!(),
+    "---
 
 # {{ title }}
 
@@ -179,16 +197,20 @@ archetype: madr-3
 ### Consequences
 
 {{ consequences }}
-";
+"
+);
 
-const TPL_MADR4: &str = "\
+const TPL_MADR4: &str = concat!(
+    "\
 ---
 status: {{ status }}
 date: {{ date }}
 archetype: madr-4
 {% if deciders %}decision-makers:
 {% for d in deciders %}  - {{ d | tojson }}
-{% endfor %}{% endif %}---
+{% endfor %}{% endif %}",
+    madr_meta!(),
+    "---
 
 # {{ title }}
 
@@ -211,16 +233,20 @@ archetype: madr-4
 ### Consequences
 
 {{ consequences }}
-";
+"
+);
 
-const TPL_MADR4_MINIMAL: &str = "\
+const TPL_MADR4_MINIMAL: &str = concat!(
+    "\
 ---
 status: {{ status }}
 date: {{ date }}
 archetype: madr-4-minimal
 {% if deciders %}decision-makers:
 {% for d in deciders %}  - {{ d | tojson }}
-{% endfor %}{% endif %}---
+{% endfor %}{% endif %}",
+    madr_meta!(),
+    "---
 
 # {{ title }}
 
@@ -239,7 +265,8 @@ archetype: madr-4-minimal
 ### Consequences
 
 {{ consequences }}
-";
+"
+);
 
 const TPL_LEGACY_MADR2: &str = "\
 # {{ title }}

@@ -23,11 +23,24 @@ Feature: Configurable ADR template with MADR 2, 3 and 4 archetypes
     And file ".adr.toml" does not exist
     And file "docs/adr/index.md" does not exist
 
+  Scenario: Init refuses to change the template of an already configured repository
+    Given an initialized v2 repository
+    When I invoke the "adrkeep" entrypoint with args "init --template madr-3 --json"
+    Then the command exits with code 2
+    And the JSON diagnostics contain code "TEMPLATE_CONFLICT"
+
+  Scenario: Init refuses a template it cannot record for Format v1
+    Given an isolated repository directory
+    When I invoke the "adrkeep" entrypoint with args "init --format v1 --template madr-3 --json"
+    Then the command exits with code 2
+    And the JSON diagnostics contain code "TEMPLATE_UNSUPPORTED"
+    And file "docs/adr/index.md" does not exist
+
   Scenario Outline: Each MADR archetype renders, accepts and audits clean
     Given an isolated repository directory
     And a file "d.json" with contents:
       """
-      {"title": "Use Postgres", "context": "We need a relational store.", "decision": "Chosen option: Postgres, because it fits.", "consequences": "Ops owns upgrades.", "options": ["Postgres", "MySQL"]}
+      {"title": "Use Postgres", "context": "We need a relational store.", "decision": "Chosen option: Postgres, because it fits.", "consequences": "Ops owns upgrades.", "options": ["Postgres", "MySQL"], "owners": ["@db-team"], "affects": ["d.json"]}
       """
     When I invoke the "adrkeep" entrypoint with args "init --template <template> --json"
     Then the command exits with code 0
@@ -35,6 +48,9 @@ Feature: Configurable ADR template with MADR 2, 3 and 4 archetypes
     Then the command exits with code 0
     And the file "docs/adr/XXXX-use-postgres.md" contains "archetype: <template>"
     And the file "docs/adr/XXXX-use-postgres.md" contains "## Considered Options"
+    And the file "docs/adr/XXXX-use-postgres.md" contains "* MySQL"
+    And the file "docs/adr/XXXX-use-postgres.md" contains "@db-team"
+    And the file "docs/adr/XXXX-use-postgres.md" contains "d.json"
     When I invoke the "adrkeep" entrypoint with args "accept XXXX --json"
     Then the command exits with code 0
     When I run "adrkeep audit --deny-warnings --format json"
