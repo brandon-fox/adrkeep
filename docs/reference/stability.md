@@ -34,7 +34,7 @@ Pinning `adrkeep~=0.N.0` (pip) or a `0.N.x` tag is safe for the supported tier.
 
 * Fixes, including security fixes, go into the **latest release only**. There are no backports to older release lines.
 * Security updates for a release end when the next release is published. Upgrade within the same `0.N` line to stay supported without a breaking change.
-* Report vulnerabilities privately as described in [`SECURITY.md`](https://github.com/brandon-fox/adrkeep/blob/main/SECURITY.md).
+* Report vulnerabilities privately as described in [`SECURITY.md`](https://github.com/brandon-fox/adrkeep/blob/main/.github/SECURITY.md).
 
 ## Verify a release
 
