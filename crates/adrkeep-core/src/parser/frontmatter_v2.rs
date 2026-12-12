@@ -26,6 +26,47 @@ pub fn has_frontmatter_prefix(content: &str) -> bool {
     content.starts_with("---\n") || content.starts_with("---\r\n")
 }
 
+/// Largest YAML frontmatter block adrkeep parses; real ADR frontmatter is a few hundred bytes.
+pub const MAX_FRONTMATTER_BYTES: usize = 64 * 1024;
+/// Deepest `[`/`{` flow nesting adrkeep parses. The YAML parser's time grows quadratically
+/// with flow depth, so a small hostile file could otherwise stall every command.
+pub const MAX_FLOW_DEPTH: usize = 64;
+
+fn check_yaml_bounds(yaml: &str, file_path: &str) -> Result<(), ParseError> {
+    let hint =
+        "Keep ADR frontmatter to plain metadata: small, and without deeply nested lists or maps.";
+    if yaml.len() > MAX_FRONTMATTER_BYTES {
+        return Err(ParseError::adr003(
+            file_path,
+            1,
+            format!(
+                "YAML frontmatter is {} bytes, over the {MAX_FRONTMATTER_BYTES}-byte limit.",
+                yaml.len()
+            ),
+            hint,
+        ));
+    }
+    let mut depth = 0usize;
+    for b in yaml.bytes() {
+        match b {
+            b'[' | b'{' => {
+                depth += 1;
+                if depth > MAX_FLOW_DEPTH {
+                    return Err(ParseError::adr003(
+                        file_path,
+                        1,
+                        format!("YAML frontmatter nests deeper than {MAX_FLOW_DEPTH} levels."),
+                        hint,
+                    ));
+                }
+            }
+            b']' | b'}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// Splits a Format v2 document into YAML frontmatter and Markdown body slices.
 ///
 /// Supports both LF and CRLF line endings and reports `ADR003` at line 1 if the
@@ -55,6 +96,7 @@ pub fn split_frontmatter<'a>(
         let yaml_end = pos;
         pos += raw_line.len();
         if trimmed == "---" {
+            check_yaml_bounds(&content[open_len..yaml_end], file_path)?;
             return Ok(SplitFrontmatter {
                 yaml_slice: &content[open_len..yaml_end],
                 yaml_start_line: 2,
@@ -227,6 +269,29 @@ fn finish_v2_record(
 mod tests {
     use super::*;
     use crate::models::AdrStatus;
+
+    // Issue #74: hostile nesting or size is refused before the YAML parser runs.
+    #[test]
+    fn oversized_or_deeply_nested_frontmatter_is_rejected_fast() {
+        let n = 1_000;
+        let deep = format!(
+            "---\nstatus: accepted\ndate: 2020-01-01\nx: {}{}\n---\n\n# Deep\n",
+            "[".repeat(n),
+            "]".repeat(n)
+        );
+        let started = std::time::Instant::now();
+        let err = parse_v2_record(&deep, "docs/adr/0002-deep.md").expect_err("deep");
+        assert!(err.to_string().contains("nests deeper"), "{err}");
+        let big = format!(
+            "---\nstatus: accepted\ndate: 2020-01-01\nx: \"{}\"\n---\n\n# Big\n",
+            "a".repeat(MAX_FRONTMATTER_BYTES)
+        );
+        let err = parse_v2_record(&big, "docs/adr/0003-big.md").expect_err("big");
+        assert!(err.to_string().contains("limit"), "{err}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        let ok = "---\nstatus: accepted\ndate: 2020-01-01\nextra: [[a, b], {k: v}]\n---\n\n# Ok\n";
+        parse_v2_record(ok, "docs/adr/0004-ok.md").expect("shallow nesting is fine");
+    }
 
     #[test]
     fn parses_v2_record_with_exact_section_and_link_lines() {
