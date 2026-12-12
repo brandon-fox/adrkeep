@@ -147,7 +147,7 @@ pub(crate) fn check_duplicate_ids(docs: &[ParsedAuditDoc], out: &mut Vec<AuditFi
                     1,
                     false,
                     format!("Duplicate numeric ADR ID '{id}'."),
-                    "Assign unique sequential 4-digit IDs to each ADR file.",
+                    crate::lifecycle::DUPLICATE_ID_HINT,
                 ));
             }
         }

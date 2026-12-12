@@ -32,6 +32,13 @@ With `--json`, every CLI command MUST emit a single JSON document conforming to 
 - **WHEN** `adrkeep context src/api/handler.rs --token-budget 600 --json` runs with an accepted ADR and a rejected ADR affecting `src/api/**`
 - **THEN** stdout validates against `context-bundle.schema.json` with only the accepted ADR in `active_decisions` and the rejected ADR in `do_not_follow`
 
+### Requirement: Context fails closed on duplicate IDs
+`adrkeep context` and the `adr_context_for_paths` MCP tool MUST fail with `ADR001` (exit `1`) and return no bundle when two or more records share a numeric ID, naming every colliding file, so an agent never receives a partial set of decisions or guardrails.
+
+#### Scenario: Colliding IDs block the bundle
+- **WHEN** `0001-alpha.md` and `0001-gamma.md` both exist and `adrkeep context --json` runs
+- **THEN** it exits `1` with diagnostic `ADR001` naming both files and `ok` is `false`
+
 ### Requirement: Built-in offline stdio MCP server
 
 `adrkeep mcp` SHALL serve newline-delimited JSON-RPC 2.0 over stdio (`serverInfo.name = "adrkeep"`), supporting `initialize`, silent notifications, `ping`, 12 tools (`adr_capabilities`, `adr_get`, `adr_list`, `adr_list_templates`, `adr_propose`, `adr_accept`, `adr_reject`, `adr_deprecate`, `adr_supersede`, `adr_audit`, `adr_context_for_paths`, `adr_search`), 3 resources/templates, and 2 prompts.
