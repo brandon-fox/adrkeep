@@ -349,6 +349,12 @@ mod rule_scenarios {
             has(&r, "ADR001", "Duplicate numeric ADR ID '0001'"),
             "{r:#?}"
         );
+        assert!(r
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "ADR001")
+            .all(|f| f.remediation_hint.contains("by hand")
+                && f.remediation_hint.contains("citations")));
         assert!(has(&r, "ADR002", "still has 'proposed' status"));
         assert!(has(&r, "ADR002", "non-proposed status 'accepted'"));
     }
