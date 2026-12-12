@@ -165,18 +165,69 @@ impl GitClient {
         if paths.is_empty() {
             return Ok(());
         }
-        let mut args: Vec<std::ffi::OsString> = vec!["add".into(), "-A".into(), "--".into()];
-        for path in paths {
-            let rel = path.strip_prefix(&self.workdir).unwrap_or(path);
-            args.push(rel.as_os_str().to_owned());
-        }
+        // `--literal-pathspecs` keeps `:(top)*`, `*` or `.` from matching unrelated files.
+        let mut args: Vec<std::ffi::OsString> = vec![
+            "--literal-pathspecs".into(),
+            "add".into(),
+            "-A".into(),
+            "--".into(),
+        ];
+        args.extend(self.rel_args(paths));
         self.run_args(args)?;
         Ok(())
+    }
+
+    fn rel_args(&self, paths: &[&Path]) -> Vec<std::ffi::OsString> {
+        paths
+            .iter()
+            .map(|path| {
+                path.strip_prefix(&self.workdir)
+                    .unwrap_or(path)
+                    .as_os_str()
+                    .to_owned()
+            })
+            .collect()
     }
 
     /// Commits currently staged changes with `message` and returns the short commit SHA.
     pub fn commit(&self, message: &str) -> Result<String, GitError> {
         self.run_args(["commit", "-m", message])?;
+        self.run_args(["rev-parse", "--short", "HEAD"])
+    }
+
+    /// Commits only the staged changes under `paths` (literal pathspecs), leaving anything else
+    /// the user had staged out of the commit, and returns the short commit SHA.
+    pub fn commit_paths(&self, message: &str, paths: &[&Path]) -> Result<String, GitError> {
+        let mut diff: Vec<std::ffi::OsString> = vec![
+            "--literal-pathspecs".into(),
+            "diff".into(),
+            "--cached".into(),
+            // Without this a staged rename lists only its new name, and the deletion of the
+            // old name would stay staged instead of being committed.
+            "--no-renames".into(),
+            "--name-only".into(),
+            "-z".into(),
+            "--".into(),
+        ];
+        diff.extend(self.rel_args(paths));
+        let staged = self.run_args(diff)?;
+        let staged: Vec<&str> = staged.split('\0').filter(|p| !p.is_empty()).collect();
+        if staged.is_empty() {
+            return Err(GitError::CommandFailed {
+                command: "git commit --only".to_string(),
+                stderr: "nothing to commit for the given ADR paths".to_string(),
+            });
+        }
+        let mut args: Vec<std::ffi::OsString> = vec![
+            "--literal-pathspecs".into(),
+            "commit".into(),
+            "--only".into(),
+            "-m".into(),
+            message.into(),
+            "--".into(),
+        ];
+        args.extend(staged.iter().map(std::ffi::OsString::from));
+        self.run_args(args)?;
         self.run_args(["rev-parse", "--short", "HEAD"])
     }
 
