@@ -48,15 +48,12 @@ class Formula(unittest.TestCase):
 
     def test_cli_strips_the_v_prefix(self):
         import io
-        import tempfile
         from contextlib import redirect_stdout
 
-        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
-            f.write("\n".join(f"{1:064x}  adrkeep-1.2.3-{t}.tar.gz" for t in TARGETS))
+        stdin = io.StringIO("\n".join(f"{1:064x}  adrkeep-1.2.3-{t}.tar.gz" for t in TARGETS))
         buf = io.StringIO()
         with redirect_stdout(buf):
-            self.assertEqual(hf.main(["x", "v1.2.3", f.name]), 0)
-        Path(f.name).unlink()
+            self.assertEqual(hf.main(["x", "v1.2.3"], stdin), 0)
         self.assertIn("/v1.2.3/adrkeep-1.2.3-", buf.getvalue())
 
     def test_passes_brew_audit_style_rules(self):

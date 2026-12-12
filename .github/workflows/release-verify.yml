@@ -172,7 +172,7 @@ jobs:
           HOMEBREW_NO_INSTALL_FROM_API: "1"
         run: |
           gh release download "$RELEASE_TAG" --pattern SHA256SUMS.txt --dir release || { [[ "$ATTACHED" != success ]] && echo "::notice::No published assets on $RELEASE_TAG; formula not checked." && exit 0; exit 1; }
-          mkdir -p formula && python3 scripts/homebrew_formula.py "$VERSION" release/SHA256SUMS.txt > formula/adrkeep.rb
+          mkdir -p formula && python3 scripts/homebrew_formula.py "$VERSION" < release/SHA256SUMS.txt > formula/adrkeep.rb
           brew tap-new --no-git adrkeep-ci/tap && cp formula/adrkeep.rb "$(brew --repository adrkeep-ci/tap)/Formula/"
           brew install --formula adrkeep-ci/tap/adrkeep && brew test adrkeep-ci/tap/adrkeep && brew audit --strict --online adrkeep-ci/tap/adrkeep
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

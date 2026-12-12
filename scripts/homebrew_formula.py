@@ -9,12 +9,11 @@ release-verify.yml runs this after the archives are attached and pushes the resu
 Archive names come from that workflow (adrkeep-<version>-<rust target>.tar.gz); if they change,
 this script and the mise docs (#118) break together.
 
-Usage: python3 scripts/homebrew_formula.py <version> <SHA256SUMS.txt> > Formula/adrkeep.rb
+Usage: python3 scripts/homebrew_formula.py <version> < SHA256SUMS.txt > Formula/adrkeep.rb
 """
 
 import re
 import sys
-from pathlib import Path
 
 REPO = "https://github.com/brandon-fox/adrkeep"
 # (Homebrew OS block, CPU block, Rust target)
@@ -80,12 +79,12 @@ def render(version, sums):
     )
 
 
-def main(argv):
-    if len(argv) != 3:
+def main(argv, stdin=sys.stdin):
+    if len(argv) != 2:
         sys.stderr.write(__doc__)
         return 2
     version = argv[1].removeprefix("v")
-    sys.stdout.write(render(version, parse_sums(Path(argv[2]).read_text(encoding="utf-8"))))
+    sys.stdout.write(render(version, parse_sums(stdin.read())))
     return 0
 
 
