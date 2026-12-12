@@ -95,7 +95,16 @@ fn build_links(fm: &AdrFrontmatter, yaml_slice: &str, yaml_start_line: usize) ->
         });
     }
     if let Some(ref target) = fm.superseded_by {
-        let by_line = find_yaml_key_line(yaml_slice, "superseded_by", yaml_start_line);
+        // A link inferred from `status: superseded by NNNN` points at the status line.
+        let key = if yaml_slice
+            .lines()
+            .any(|l| l.trim_start().starts_with("superseded_by:"))
+        {
+            "superseded_by"
+        } else {
+            "status"
+        };
+        let by_line = find_yaml_key_line(yaml_slice, key, yaml_start_line);
         links.push(AdrLink {
             target_numeric_id: target.clone(),
             relation_type: LinkRelation::SupersededBy,
@@ -121,9 +130,50 @@ fn build_links(fm: &AdrFrontmatter, yaml_slice: &str, yaml_start_line: usize) ->
 /// `review_after`), and the presence of an H1 `# <Title>` heading.
 pub fn parse_v2_record(content: &str, file_path: &str) -> Result<AdrRecord, ParseError> {
     let split = split_frontmatter(content, file_path)?;
-    let fm: AdrFrontmatter = serde_yaml::from_str(split.yaml_slice).map_err(|err| {
+    let fm: AdrFrontmatter = deserialize_frontmatter(&split, file_path)?;
+    finish_v2_record(content, file_path, &split, fm)
+}
+
+/// Rewrites a MADR 3/4 style `status` (`Accepted`, `superseded by 0003`, `deprecated: reason`)
+/// to its canonical token, filling `superseded_by` / `deprecation_reason` when absent, the same
+/// way Format v1 reads its `* Status:` bullet.
+fn normalize_status(
+    mapping: &mut serde_yaml::Mapping,
+    split: &SplitFrontmatter<'_>,
+    file_path: &str,
+) -> Result<(), ParseError> {
+    let Some(serde_yaml::Value::String(raw)) = mapping.get("status").cloned() else {
+        return Ok(());
+    };
+    let line = find_yaml_key_line(split.yaml_slice, "status", split.yaml_start_line);
+    let (status, superseded_by, deprecation_reason) =
+        crate::parser::madr_v1::parse_status_value(&raw, line, file_path)?;
+    mapping.insert("status".into(), status.as_str().into());
+    if let Some(id) = superseded_by {
+        if is_absent(mapping, "superseded_by") {
+            mapping.insert("superseded_by".into(), id.into());
+        }
+    }
+    if let Some(reason) = deprecation_reason.filter(|r| !r.is_empty()) {
+        if is_absent(mapping, "deprecation_reason") {
+            mapping.insert("deprecation_reason".into(), reason.into());
+        }
+    }
+    Ok(())
+}
+
+// An explicit `key: null` counts as absent, so the status phrase can still fill it.
+fn is_absent(mapping: &serde_yaml::Mapping, key: &str) -> bool {
+    mapping.get(key).is_none_or(serde_yaml::Value::is_null)
+}
+
+pub(crate) fn deserialize_frontmatter(
+    split: &SplitFrontmatter<'_>,
+    file_path: &str,
+) -> Result<AdrFrontmatter, ParseError> {
+    let yaml_error = |err: serde_yaml::Error| {
         let line = err.location().map_or(split.yaml_start_line, |loc| {
-            split.yaml_start_line + loc.line()
+            split.yaml_start_line + loc.line().saturating_sub(1)
         });
         ParseError::adr003(
             file_path,
@@ -131,8 +181,26 @@ pub fn parse_v2_record(content: &str, file_path: &str) -> Result<AdrRecord, Pars
             format!("Invalid YAML frontmatter metadata: {err}"),
             "Ensure frontmatter defines valid 'status' and ISO 'date' (YYYY-MM-DD).",
         )
-    })?;
+    };
+    let mut value: serde_yaml::Value =
+        serde_yaml::from_str(split.yaml_slice).map_err(yaml_error)?;
+    let original = value.clone();
+    if let serde_yaml::Value::Mapping(ref mut mapping) = value {
+        normalize_status(mapping, split, file_path)?;
+    }
+    if value == original {
+        // Nothing to rewrite: deserialize from the text so errors keep the field's own line.
+        return serde_yaml::from_str(split.yaml_slice).map_err(yaml_error);
+    }
+    serde_yaml::from_value(value).map_err(yaml_error)
+}
 
+fn finish_v2_record(
+    content: &str,
+    file_path: &str,
+    split: &SplitFrontmatter<'_>,
+    fm: AdrFrontmatter,
+) -> Result<AdrRecord, ParseError> {
     if !is_valid_iso_date(&fm.date) {
         let line = find_yaml_key_line(split.yaml_slice, "date", split.yaml_start_line);
         return Err(ParseError::adr003(
@@ -178,6 +246,17 @@ pub fn parse_v2_record(content: &str, file_path: &str) -> Result<AdrRecord, Pars
 mod tests {
     use super::*;
     use crate::models::AdrStatus;
+
+    // A bad field keeps its own line when the status needs no rewriting.
+    #[test]
+    fn typed_error_points_at_the_offending_field() {
+        let doc = "---\nstatus: accepted\ndate: 2026-12-11\nsupersedes: 7\n---\n\n# Bad\n";
+        let err = parse_v2_record(doc, "docs/adr/0002-bad.md").expect_err("bad supersedes");
+        let ParseError::Adr003 { line_start, .. } = err else {
+            panic!("expected ADR003, got {err}");
+        };
+        assert_eq!(line_start, 4, "{err}");
+    }
 
     #[test]
     fn parses_v2_record_with_exact_section_and_link_lines() {
