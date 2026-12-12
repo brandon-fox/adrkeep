@@ -57,7 +57,14 @@ class Formula(unittest.TestCase):
         with redirect_stdout(buf):
             self.assertEqual(hf.main(["x", "v1.2.3", f.name]), 0)
         Path(f.name).unlink()
-        self.assertIn('version "1.2.3"', buf.getvalue())
+        self.assertIn("/v1.2.3/adrkeep-1.2.3-", buf.getvalue())
+
+    def test_passes_brew_audit_style_rules(self):
+        out = hf.render("1.2.3", sums())
+        # brew scans the version from the URL; an explicit `version` is flagged as redundant.
+        self.assertNotIn("\n  version ", out)
+        desc = out.split('desc "', 1)[1].split('"', 1)[0]
+        self.assertLessEqual(len(desc), hf.DESC_MAX)
 
 
 class ReleaseJobs(unittest.TestCase):
