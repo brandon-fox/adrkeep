@@ -85,3 +85,9 @@ def _(world, n, first, second):
 def _(world, n, needle):
     rendered = json.dumps(responses(world)[n - 1])
     assert needle in rendered, rendered
+
+
+@then("no MCP tool call reports an error")
+def _(world):
+    errors = [r for r in responses(world) if r["result"].get("isError")]
+    assert not errors, errors

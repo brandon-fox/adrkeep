@@ -77,3 +77,34 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
     And MCP response 7 lists prompt "check_architectural_compliance" and "draft_adr_for_diff"
     And MCP response 8 contains text "python/wrapper.py"
     And MCP response 9 contains text "Zero Dependency Python Wrapper"
+
+  Scenario: adrkeep mcp tools run the ADR lifecycle without the CLI
+    Given an empty git repository
+    And an accepted ADR "0001" titled "Record Decisions" affecting "docs/**"
+    When I stream JSON-RPC requests to "adrkeep mcp" without network:
+      """
+      {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}
+      {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"adr_capabilities","arguments":{}}}
+      {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"adr_list_templates","arguments":{}}}
+      {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"adr_propose","arguments":{"title":"Use Postgres","decision":"We use Postgres.","tags":["db"],"affects":["db/**"]}}}
+      {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"adr_accept","arguments":{"id_or_path":"docs/adr/XXXX-use-postgres.md"}}}
+      {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"adr_propose","arguments":{"title":"Use Mongo"}}}
+      {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"adr_reject","arguments":{"id_or_path":"docs/adr/XXXX-use-mongo.md"}}}
+      {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"adr_propose","arguments":{"title":"Use Postgres 17"}}}
+      {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"adr_supersede","arguments":{"old_id":"0002","new_id":"docs/adr/XXXX-use-postgres-17.md","accept":true}}}
+      {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"adr_deprecate","arguments":{"id_or_path":"0001","reason":"Replaced by the handbook"}}}
+      {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"adr_get","arguments":{"id_or_path":"0002"}}}
+      {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"adr_list","arguments":{"status":"superseded"}}}
+      {"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"adr_audit","arguments":{}}}
+      """
+    Then the MCP stream produces 13 valid JSON-RPC responses
+    And no MCP tool call reports an error
+    And MCP response 2 contains text "ADR011"
+    And MCP response 3 contains text "legacy-madr2"
+    And MCP response 5 contains text "0002-use-postgres.md"
+    And MCP response 7 contains text "0003-use-mongo.md"
+    And MCP response 9 contains text "0004-use-postgres-17.md"
+    And MCP response 10 contains text "deprecated"
+    And MCP response 11 contains text "superseded"
+    And MCP response 12 contains text "Use Postgres"
+    And MCP response 13 contains text "checked_records"
