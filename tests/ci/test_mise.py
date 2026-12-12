@@ -6,9 +6,10 @@ Run: python3 -m unittest discover tests/ci   (needs PyYAML)
 """
 
 import re
-import tomllib
 import unittest
 from pathlib import Path
+
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -74,7 +75,7 @@ class VersionsOutsideMiseAgree(unittest.TestCase):
                 self.assertEqual(found, want, f"{path.name} uses Python {found}, mise.toml pins {want}")
 
     def test_maturin_matches_hashed_requirements(self):
-        pinned = re.search(r"^maturin==([\d.]+)", (ROOT / ".github/requirements-ci.txt").read_text(), re.M)
+        pinned = re.search(r"^maturin==([\d.]+)", (ROOT / ".github/requirements-ci.txt").read_text(), re.MULTILINE)
         self.assertEqual(pinned.group(1), mise_tools()["maturin"])
 
 
