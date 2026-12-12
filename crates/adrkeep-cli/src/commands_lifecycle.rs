@@ -20,6 +20,7 @@ use adrkeep_core::models::{
     LifecycleReport,
 };
 use adrkeep_core::slug::slugify;
+use adrkeep_core::text::terminal_safe;
 use clap::Args;
 
 #[derive(Debug, Clone, Copy)]
@@ -83,14 +84,16 @@ pub(crate) fn emit_diagnostics(
         print_json_envelope(&env);
     } else {
         for diag in diagnostics {
-            match (diag.file_path, diag.line_start) {
+            let message = terminal_safe(&diag.message);
+            let file_path = diag.file_path.as_deref().map(terminal_safe);
+            match (file_path, diag.line_start) {
                 (Some(path), Some(line)) => {
-                    eprintln!("error [{}] {path}:{line}: {}", diag.code, diag.message);
+                    eprintln!("error [{}] {path}:{line}: {message}", diag.code);
                 }
                 (Some(path), None) => {
-                    eprintln!("error [{}] {path}: {}", diag.code, diag.message);
+                    eprintln!("error [{}] {path}: {message}", diag.code);
                 }
-                _ => eprintln!("error [{}]: {}", diag.code, diag.message),
+                _ => eprintln!("error [{}]: {message}", diag.code),
             }
         }
     }
@@ -131,14 +134,14 @@ fn emit_lifecycle_result(
             if json_mode {
                 print_json_envelope(&CliEnvelope::success(command, rep));
             } else if let Some(ref output) = rep.output {
-                println!("{output}");
+                println!("{}", terminal_safe(output));
             } else if let Some(ref rec) = rep.primary_record {
                 let id_display = rec.numeric_id.as_deref().unwrap_or("XXXX");
                 println!(
                     "{}: {id_display} ({}) -> {}",
                     rep.action,
                     rec.frontmatter.status.as_str(),
-                    rec.file_path
+                    terminal_safe(&rec.file_path)
                 );
             } else {
                 println!(
