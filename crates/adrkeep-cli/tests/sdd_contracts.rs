@@ -140,7 +140,7 @@ fn capabilities_json_conforms_to_envelope_and_capabilities_schemas() {
     let rules = envelope["data"]["audit_rules"]
         .as_array()
         .expect("rules array");
-    assert_eq!(rules.len(), 14);
+    assert_eq!(rules.len(), 15);
     for rule in rules {
         let id = rule["rule_id"].as_str().expect("rule_id");
         assert!(id.starts_with("ADR") && id.len() == 6);
@@ -424,7 +424,7 @@ fn audit_and_sarif_outputs_conform_to_schemas_and_dogfood_repo_passes() {
             .as_array()
             .unwrap()
             .len(),
-        14
+        15
     );
 }
 

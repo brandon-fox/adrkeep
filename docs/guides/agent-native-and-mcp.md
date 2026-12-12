@@ -38,7 +38,7 @@ Non-interactive mode activates automatically when **any** of these is true:
 Agents should never guess flags, archetype fields, or JSON structures:
 
 ```bash
-# Discover active commands, ADR001-ADR012 catalog, and resolved config
+# Discover active commands, ADR001-ADR013 catalog, and resolved config
 adrkeep capabilities --json
 
 # Print embedded Draft 2020-12 JSON Schemas offline

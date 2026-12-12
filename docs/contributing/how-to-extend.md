@@ -6,16 +6,16 @@ This guide shows how to add common capabilities while honoring `adrkeep`'s **SDD
 
 ## Recipe 1: Add a New Governance Audit Rule
 
-Suppose you want to introduce `ADR012`:
+Suppose you want to introduce `ADR014`:
 
 1. **SDD First:**
-   * Document `ADR012`, its default severity, grandfathering behavior, and remediation hint in [`openspec/specs/templates-and-audit/spec.md`](https://github.com/brandon-fox/adrkeep/blob/main/openspec/specs/templates-and-audit/spec.md) (via an `openspec/changes/` delta).
+   * Document `ADR014`, its default severity, grandfathering behavior, and remediation hint in [`openspec/specs/templates-and-audit/spec.md`](https://github.com/brandon-fox/adrkeep/blob/main/openspec/specs/templates-and-audit/spec.md) (via an `openspec/changes/` delta).
 2. **BDD Second:**
    * Add a scenario in [`tests/features/m3_templates_and_reporters.feature`](https://github.com/brandon-fox/adrkeep/blob/main/tests/features/m3_templates_and_reporters.feature) (or a dedicated `.feature` file) exercising `--format json` and `--format github`.
    * Re-use or extend step definitions in [`tests/bdd/steps/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/bdd/steps).
 3. **TDD Third:**
    * Add a failing unit test in `crates/adrkeep-core/src/audit/mod.rs` (or `rules.rs`).
-   * Register `ADR012` in `AUDIT_RULES` inside `crates/adrkeep-core/src/models.rs`—this automatically updates `adrkeep capabilities --json` (and the deferred SARIF reporter's `driver.rules`).
+   * Register `ADR014` in `AUDIT_RULES` inside `crates/adrkeep-core/src/models.rs`—this automatically updates `adrkeep capabilities --json` (and the deferred SARIF reporter's `driver.rules`).
    * Implement the rule check in `crates/adrkeep-core/src/audit/rules.rs` (or `repo_scan.rs` if it requires walking repo files), wiring it into `run_audit()`.
 4. **Verify:**
    ```bash

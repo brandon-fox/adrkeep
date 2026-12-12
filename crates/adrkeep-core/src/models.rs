@@ -588,7 +588,7 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
     (
         "audit",
         "M3",
-        "Run parallel ADR001-ADR012 governance and schema audits (text/json/sarif/github)",
+        "Run parallel ADR001-ADR013 governance and schema audits (text/json/sarif/github)",
     ),
     (
         "context",
@@ -678,6 +678,12 @@ const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
         "Existing records_dir/index.md does not match what `adrkeep index` would write.",
     ),
     (
+        "ADR013",
+        "Accepted Record Edited",
+        AuditSeverity::Error,
+        "With --base, an accepted, superseded, or deprecated ADR changed outside lifecycle metadata.",
+    ),
+    (
         "ADR014",
         "Template Decision Drift",
         AuditSeverity::Error,
@@ -746,7 +752,7 @@ pub fn builtin_surface_tiers() -> Vec<(&'static str, SupportTier)> {
     SURFACE_TIERS.to_vec()
 }
 
-/// Returns metadata for all twelve built-in governance rules (`ADR001`–`ADR012`).
+/// Returns metadata for all fifteen built-in governance rules (`ADR001`–`ADR015`).
 pub fn builtin_rule_catalog() -> Vec<RuleCatalogEntry> {
     AUDIT_RULES
         .iter()
@@ -797,7 +803,7 @@ mod tests {
     #[test]
     fn rule_catalog_contains_every_rule() {
         let rules = builtin_rule_catalog();
-        assert_eq!(rules.len(), 14);
+        assert_eq!(rules.len(), 15);
         assert_eq!(rules.first().expect("first rule").rule_id, "ADR001");
         assert_eq!(rules.last().expect("last rule").rule_id, "ADR015");
     }

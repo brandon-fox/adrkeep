@@ -79,6 +79,9 @@ impl GitClient {
         let output = Command::new("git")
             .current_dir(&self.workdir)
             .env_remove("ADRKEEP_INVOKED_AS")
+            // Reads never reach the network: a partial clone reports a missing object instead
+            // of fetching it, so audit stays offline.
+            .env("GIT_NO_LAZY_FETCH", "1")
             .args(&argv)
             .output()?;
         if !output.status.success() {
@@ -114,6 +117,38 @@ impl GitClient {
             && self
                 .run_args(["rev-parse", "--verify", "--quiet", rev])
                 .is_ok()
+    }
+
+    /// Resolves `rev` to a commit and returns its merge-base with `HEAD` (or `rev` itself when
+    /// the histories share no commit, as on a shallow checkout).
+    pub fn merge_base_with_head(&self, rev: &str) -> Result<String, GitError> {
+        validate_git_ref(rev)?;
+        let commit = self.run_args([
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{rev}^{{commit}}"),
+        ])?;
+        match self.run_args(["merge-base", &commit, "HEAD"]) {
+            Ok(base) if !base.is_empty() => Ok(base),
+            _ => Ok(commit),
+        }
+    }
+
+    /// Lists files under `dir` (relative to the working directory) in the tree of `commit`.
+    pub fn list_files_at(&self, commit: &str, dir: &str) -> Result<Vec<String>, GitError> {
+        // `-z` keeps paths verbatim; without it git quotes non-ASCII names.
+        let out = self.run_args(["ls-tree", "-r", "-z", "--name-only", commit, "--", dir])?;
+        Ok(out
+            .split('\0')
+            .map(str::to_string)
+            .filter(|l| !l.is_empty())
+            .collect())
+    }
+
+    /// Reads `path` (relative to the working directory) as it was in `commit`.
+    pub fn show_file_at(&self, commit: &str, path: &str) -> Result<String, GitError> {
+        self.run_args(["show", &format!("{commit}:./{path}")])
     }
 
     pub fn has_commits(&self) -> bool {

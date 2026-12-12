@@ -233,6 +233,7 @@ fn call_adr_audit(server: &McpServer, id: Value, arguments: &Value) -> RpcRespon
             mode,
             fix: bool_flag("fix"),
             today: None,
+            base: None,
         },
     ) {
         Ok(rep) => tool_json(id, &rep),
@@ -413,7 +414,7 @@ pub(crate) fn tools_manifest() -> Value {
             ),
             tool_entry(
                 "adr_audit",
-                "Run full ADR001-ADR012 repository compliance audit.",
+                "Run full ADR001-ADR013 repository compliance audit.",
                 &[],
                 json!({
                     "pre_merge": { "type": "boolean" },

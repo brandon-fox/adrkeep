@@ -225,3 +225,9 @@ def _(world, adr_id, title, affects):
 @given(P("a rejected ADR {adr_id:q} titled {title:q} affecting {affects:q}"))
 def _(world, adr_id, title, affects):
     write_fixture_adr(world, adr_id, "rejected", title, affects)
+
+
+@given(P("file {name:q} is deleted"))
+@when(P("file {name:q} is deleted"))
+def _(world, name):
+    (world.repo / name).unlink()

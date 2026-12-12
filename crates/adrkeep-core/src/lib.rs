@@ -26,7 +26,7 @@
 //!       ┌───────┴───────────────┬───────────────────┐
 //!       ▼                       ▼                   ▼
 //!    audit::                context::           bootstrap::
-//! (ADR001-ADR012)   (Scoped I6 + budget)  (AGENTS / .mcp.json)
+//! (ADR001-ADR013)   (Scoped I6 + budget)  (AGENTS / .mcp.json)
 //! ```
 //!
 //! # Core Invariants (`I1`–`I6`)

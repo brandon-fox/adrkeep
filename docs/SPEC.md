@@ -38,7 +38,7 @@ flowchart TD
     core --> cfg["ResolvedConfig (.adr.toml / pyproject.toml / .adr / git)"]
     core --> parser["Dual Parser & Atomic Writer (Format v1 + v2)"]
     core --> tpl["3-Tier Sandboxed minijinja + schema.yaml Engine"]
-    core --> audit["Audit Engine (ADR001 - ADR012)"]
+    core --> audit["Audit Engine (ADR001 - ADR013)"]
     core --> ctx["Scoped Agent Context Resolver (globs + diff + I6 guardrails)"]
 
     audit --> out["Outputs (Text / CLI JSON Envelope / GitHub; SARIF deferred)"]
