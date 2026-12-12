@@ -10,29 +10,22 @@
 //! UPDATE_DOCS=1 cargo test -p adrkeep-cli --test tier_lists
 //! ```
 
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use adrkeep_core::models::{builtin_command_catalog, builtin_surface_tiers, SupportTier};
+use common::{command_lines, help};
 
-const BIN: &str = env!("CARGO_BIN_EXE_adrkeep");
 const BEGIN: &str = "<!-- BEGIN GENERATED: tiers";
 const END: &str = "<!-- END GENERATED: tiers -->";
 const FILES: [&str; 2] = ["README.md", "docs/index.md"];
 
 /// `(name, alias)` for each subcommand, in `adrkeep --help` order.
 fn help_commands() -> Vec<(String, Option<String>)> {
-    let out = Command::new(BIN)
-        .arg("--help")
-        .env_remove("ADRKEEP_INVOKED_AS")
-        .output()
-        .expect("run adrkeep --help");
-    let text = String::from_utf8(out.stdout).expect("utf-8 help");
-    text.lines()
-        .skip_while(|l| l.trim_end() != "Commands:")
-        .skip(1)
-        .take_while(|l| l.starts_with("  "))
-        .filter(|l| !l[2..].starts_with(' '))
+    let text = help(&[]);
+    command_lines(&text)
+        .into_iter()
         .filter_map(|l| {
             let name = l.split_whitespace().next()?.to_owned();
             let alias = l
@@ -40,7 +33,7 @@ fn help_commands() -> Vec<(String, Option<String>)> {
                 .nth(1)
                 .and_then(|rest| rest.split(']').next())
                 .map(str::to_owned);
-            (name != "help").then_some((name, alias))
+            Some((name, alias))
         })
         .collect()
 }
