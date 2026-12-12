@@ -131,6 +131,29 @@ impl GitClient {
         Ok(())
     }
 
+    /// Picks the base for a new ADR branch: `configured` when that ref exists; otherwise, only
+    /// when `configured` is the unset default `main`, the remote default branch
+    /// (`origin/HEAD`), then the current branch, so `master`-only repos work without config.
+    pub fn resolve_base_branch(&self, configured: &str) -> String {
+        if configured != "main" || self.rev_exists(configured) {
+            return configured.to_string();
+        }
+        self.run_args([
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ])
+        .ok()
+        .filter(|r| !r.is_empty())
+        .or_else(|| {
+            self.current_branch()
+                .ok()
+                .filter(|b| !b.is_empty() && b != "HEAD")
+        })
+        .unwrap_or_else(|| configured.to_string())
+    }
+
     /// Returns the abbreviated current branch name (`HEAD`).
     pub fn current_branch(&self) -> Result<String, GitError> {
         self.run_args(["rev-parse", "--abbrev-ref", "HEAD"])
