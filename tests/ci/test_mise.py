@@ -10,10 +10,10 @@ import unittest
 from pathlib import Path
 
 import tomllib
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
-MISE_ACTION = re.compile(r"uses: jdx/mise-action@([0-9a-f]{40}) # v\d")
 
 
 def mise_tools():
@@ -47,15 +47,19 @@ class MiseOwnsToolVersions(unittest.TestCase):
             self.assertNotIn("releases/download", text, f"{path.name} downloads a release by hand; pin it in mise.toml")
             self.assertNotIn("taiki-e/install-action", text, f"{path.name}: cargo-llvm-cov comes from mise")
 
-    def test_mise_action_is_sha_pinned_with_a_pinned_mise(self):
-        users = [p for p in WORKFLOWS.glob("*.yml") if "jdx/mise-action" in p.read_text()]
-        self.assertEqual(
-            {p.name for p in users}, {"rust.yml", "links.yml", "coverage.yml", "autofix.yml"}
-        )
-        for path in users:
-            text = path.read_text()
-            self.assertRegex(text, MISE_ACTION, f"{path.name}: pin jdx/mise-action to a full SHA")
-            self.assertIn('version: "2026.', text, f"{path.name}: pin the mise release")
+    def test_every_mise_action_step_is_sha_pinned_with_an_exact_mise(self):
+        users = set()
+        for path in WORKFLOWS.glob("*.yml"):
+            for job in (yaml.safe_load(path.read_text()).get("jobs") or {}).values():
+                for step in job.get("steps", []):
+                    uses = step.get("uses", "")
+                    if not uses.startswith("jdx/mise-action@"):
+                        continue
+                    users.add(path.name)
+                    self.assertRegex(uses, r"^jdx/mise-action@[0-9a-f]{40}$", f"{path.name}: pin to a full SHA")
+                    version = str(step.get("with", {}).get("version", ""))
+                    self.assertRegex(version, r"^\d{4}\.\d+\.\d+$", f"{path.name}: pin mise to an exact release")
+        self.assertEqual(users, {"rust.yml", "links.yml", "coverage.yml", "autofix.yml"})
 
     def test_ci_installs_only_the_tool_each_job_uses(self):
         # Python stays on setup-python until mise is proven on Linux (ADR-0013, Open).
