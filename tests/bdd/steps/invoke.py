@@ -10,6 +10,12 @@ def P(text: str):
     return parsers.parse(text, extra_types=TYPES)
 
 
+@when(P("I change into directory {rel:q}"))
+def _(world, rel):
+    (world.repo / rel).mkdir(parents=True, exist_ok=True)
+    world.cwd_rel = rel
+
+
 @when(P("I invoke the {persona:q} entrypoint with args {args:q}"))
 def _(world, persona, args):
     world.run(split_args(args), persona=persona)

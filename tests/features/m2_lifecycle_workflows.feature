@@ -69,7 +69,7 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
     And ADR "0001" has status "accepted" and format_version "v2_frontmatter"
 
   Scenario: Audit validates explicit --format values honestly without silent fallback
-    Given an isolated repository directory
+    Given an initialized v2 repository
     When I invoke the "adrkeep" entrypoint with args "audit --format sarif"
     Then the command exits with code 0
     And JSON path "runs.0.tool.driver.name" equals string "adrkeep"

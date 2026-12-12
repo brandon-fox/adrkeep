@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use adrkeep_core::config::ResolvedConfig;
+use adrkeep_core::git::GitClient;
 use adrkeep_core::models::{
     builtin_command_catalog, builtin_rule_catalog, AdrStatus, AuditSeverity, CapabilitiesReport,
     CliEnvelope, Diagnostic, InvocationPersona,
@@ -43,9 +44,10 @@ use commands_release::{run_release, ReleaseAction};
     after_long_help = "Exit codes:\n  0  Success (or audit warnings without --deny-warnings)\n  1  Domain or governance failure: audit errors, invalid state transition, supersession cycle, unparseable ADR, or warnings with --deny-warnings\n  2  Usage, configuration, I/O, or missing/ambiguous target error"
 )]
 struct Cli {
-    /// Repository root path (defaults to current working directory)
-    #[arg(long, global = true, default_value = ".")]
-    repo_root: PathBuf,
+    /// Repository root path (defaults to the git top-level directory, or the current directory
+    /// outside git or when it holds its own `.adr.toml` / `.adr`)
+    #[arg(long, global = true)]
+    repo_root: Option<PathBuf>,
 
     /// Override ADR records directory (takes precedence over environment and config files)
     #[arg(long, global = true)]
@@ -676,6 +678,20 @@ fn run_list(
     ExitCode::SUCCESS
 }
 
+/// Resolves the repository root when `--repo-root` is absent: the current directory if it holds its
+/// own adrkeep config (monorepo packages), else the enclosing git top-level, else the current directory.
+fn discover_repo_root() -> PathBuf {
+    let cwd = PathBuf::from(".");
+    let canonical = cwd.canonicalize().unwrap_or(cwd);
+    if canonical.join(".adr.toml").is_file() || canonical.join(".adr").is_file() {
+        return canonical;
+    }
+    GitClient::new(&canonical)
+        .show_toplevel()
+        .and_then(|top| top.canonicalize().ok())
+        .unwrap_or(canonical)
+}
+
 fn main() -> ExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
@@ -718,7 +734,10 @@ fn main() -> ExitCode {
     let persona = detect_persona();
     let non_interactive = detect_non_interactive(cli.non_interactive);
     let env_map: BTreeMap<String, String> = std::env::vars().collect();
-    let repo_root = cli.repo_root.canonicalize().unwrap_or(cli.repo_root);
+    let repo_root = match cli.repo_root {
+        Some(path) => path.canonicalize().unwrap_or(path),
+        None => discover_repo_root(),
+    };
 
     // `schema` and `mcp` bypass initial repo config loading so offline schema queries work
     // anywhere and `adr mcp` reloads `.adr.toml` dynamically per JSON-RPC request.
