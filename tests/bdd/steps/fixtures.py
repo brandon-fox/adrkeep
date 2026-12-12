@@ -59,6 +59,12 @@ def _(world, name, docstring):
     world.write(name, docstring)
 
 
+@given(P("file {name:q} with frontmatter nested {depth:d} levels deep"))
+def _(world, name, depth):
+    nest = "[" * depth + "]" * depth
+    world.write(name, f"---\nstatus: accepted\ndate: 2020-01-01\nx: {nest}\n---\n\n# Deep\n")
+
+
 @given(P("file {name:q} containing escapes:"))
 def _(world, name, docstring):
     world.write(name, docstring.encode("utf-8").decode("unicode_escape"))
