@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use thiserror::Error;
@@ -185,8 +185,7 @@ impl ResolvedConfig {
 
         // 5. Lowest-tier `.git/config` INI used by `git-adr` (parsed directly so config
         // loading works even without spawning a `git` subprocess).
-        let git_config_path = repo_root.join(".git/config");
-        if git_config_path.is_file() {
+        if let Some(git_config_path) = git_config_file(repo_root) {
             if let Ok(raw) = fs::read_to_string(&git_config_path) {
                 if apply_legacy_ini(&mut cfg, &raw)? {
                     cfg.config_source = ConfigSource::LegacyIni;
@@ -722,6 +721,27 @@ fn apply_env(cfg: &mut ResolvedConfig, env: &BTreeMap<String, String>) -> Result
     Ok(())
 }
 
+/// Finds the git config file for `repo_root` without spawning git: `.git/config` for a normal
+/// clone, and for a worktree or submodule (where `.git` is a `gitdir: <path>` file) the
+/// shared config under the `commondir`, or the gitdir's own config.
+fn git_config_file(repo_root: &Path) -> Option<PathBuf> {
+    let dot_git = repo_root.join(".git");
+    if dot_git.is_dir() {
+        return Some(dot_git.join("config")).filter(|p| p.is_file());
+    }
+    let pointer = fs::read_to_string(&dot_git).ok()?;
+    let gitdir = pointer
+        .lines()
+        .find_map(|l| l.strip_prefix("gitdir:"))?
+        .trim();
+    let gitdir = repo_root.join(gitdir);
+    let base = match fs::read_to_string(gitdir.join("commondir")) {
+        Ok(common) => gitdir.join(common.trim()),
+        Err(_) => gitdir,
+    };
+    Some(base.join("config")).filter(|p| p.is_file())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1224,5 +1244,33 @@ mod value_tests {
         assert_eq!(cfg.config_source, ConfigSource::Cli);
         cfg.apply_cli_overrides(None).expect("none");
         cfg.validate().expect("valid");
+    }
+
+    // Issue #81: worktrees and submodules keep `.git` as a `gitdir:` pointer file.
+    #[test]
+    fn git_config_is_found_through_gitdir_and_commondir() {
+        let dir = TempDir::new().expect("tmp");
+        let main_git = dir.path().join("main/.git");
+        fs::create_dir_all(main_git.join("worktrees/wt")).expect("mkdir");
+        fs::write(main_git.join("config"), "[adr]\nrecords-dir = shared\n").expect("cfg");
+        fs::write(main_git.join("worktrees/wt/commondir"), "../..\n").expect("commondir");
+        let wt = dir.path().join("wt");
+        fs::create_dir_all(&wt).expect("wt");
+        fs::write(
+            wt.join(".git"),
+            format!("gitdir: {}\n", main_git.join("worktrees/wt").display()),
+        )
+        .expect("pointer");
+        let cfg = ResolvedConfig::load(&wt, &BTreeMap::new()).expect("load");
+        assert_eq!(cfg.records_dir, "shared");
+
+        let sub = dir.path().join("sub");
+        let sub_git = dir.path().join("main/.git/modules/sub");
+        fs::create_dir_all(&sub_git).expect("mkdir");
+        fs::create_dir_all(&sub).expect("sub");
+        fs::write(sub_git.join("config"), "[adr]\nrecords-dir = subdocs\n").expect("cfg");
+        fs::write(sub.join(".git"), "gitdir: ../main/.git/modules/sub\n").expect("pointer");
+        let cfg = ResolvedConfig::load(&sub, &BTreeMap::new()).expect("load");
+        assert_eq!(cfg.records_dir, "subdocs");
     }
 }
