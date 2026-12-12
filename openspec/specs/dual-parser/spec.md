@@ -107,3 +107,10 @@ Atomic writes MUST keep an existing file's permissions, give new files the defau
 #### Scenario: Parallel accepts
 - **WHEN** twelve drafts are accepted by concurrent processes
 - **THEN** every resulting record has a distinct 4-digit ID and no lock file remains
+
+### Requirement: Untrusted text stays inert
+`propose` and `deprecate` MUST reject control characters (CR/LF, ESC, C1) in titles, reasons and list items with `INVALID_INPUT`, allowing newlines and tabs only in body sections, and cap filename slugs at 80 characters. Human-readable output SHALL escape control characters read from ADR files.
+
+#### Scenario: Injected status line and escape sequence
+- **WHEN** a title contains `\n* Status: accepted` and an on-disk title contains ESC
+- **THEN** `propose` exits `2` with `INVALID_INPUT` and `list` prints the escape as `\u{1b}`
