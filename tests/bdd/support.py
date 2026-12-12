@@ -64,6 +64,7 @@ class World:
 
     _repo: Path | None = None
     last: Result | None = None
+    cwd_rel: str = "."
     _scratch: list[Path] = field(default_factory=list)
 
     def new_dir(self) -> Path:
@@ -111,7 +112,7 @@ class World:
         full_env.update(env or {})
         proc = subprocess.run(
             [str(exe or adrkeep_bin()), *args],
-            cwd=self.repo,
+            cwd=self.repo / self.cwd_rel,
             env=full_env,
             input=stdin,
             capture_output=True,
