@@ -48,7 +48,10 @@ fn is_source_file_for_citations(rel: &str, records_dir: &str) -> bool {
         || rel.starts_with("specs/")
         || rel.starts_with("schemas/")
         || rel == "README.md"
-        || rel == "CHANGELOG.md")
+        || rel == "CHANGELOG.md"
+        // adrkeep's own config files are not source code.
+        || rel == ".adr.toml"
+        || rel == ".adr")
 }
 
 fn is_citation_comment_line(line: &str) -> bool {
@@ -178,8 +181,11 @@ pub(crate) fn scan_repo_globs_and_citations(
     let mut scanned_source_files = 0usize;
     let mut findings = Vec::new();
 
-    // Respect `.gitignore` / `.ignore` rules via `WalkBuilder` and skip `.git/`.
+    // Respect `.gitignore` / `.ignore` rules via `WalkBuilder` and skip `.git/`. Dot-files and
+    // dot-directories (`.github/`, `.pre-commit-config.yaml`) are real repository files, so
+    // `hidden(false)` keeps them visible to `affects` globs and citation scanning.
     let walker = WalkBuilder::new(repo_root)
+        .hidden(false)
         .filter_entry(|entry| entry.file_name() != ".git")
         .build();
 
