@@ -96,12 +96,23 @@ adrkeep context --diff origin/main --json
 Bootstrap repository agent instructions idempotently with a single command:
 
 ```bash
-# Writes .agents/skills/adr/SKILL.md, updates AGENTS.md safely, and merges .mcp.json
+# Writes the .agents/skills/adr-* skill pack, updates AGENTS.md safely, and merges .mcp.json
 adrkeep init --agents
 
 # Or only merge `adrkeep` into `.mcp.json` while preserving other servers
 adrkeep init --mcp
 ```
+
+`init --agents` writes four task-shaped skills, each a short `SKILL.md` whose description tells the agent when to use it:
+
+| Skill | Use it to |
+| --- | --- |
+| `adr-guardrails` | Read the decisions that govern the files you edit and obey `do_not_follow`. |
+| `adr-propose` | Draft a new ADR with `propose --from-json` and leave it proposed. |
+| `adr-lifecycle` | Accept, reject, deprecate or supersede an ADR, only on the user's ask. |
+| `adr-review` | Run `audit --pre-merge` and fix each finding from its remediation hint. |
+
+The skills point at `adrkeep capabilities --json` and `--help` for flags instead of repeating them. A copy of the earlier single `adr` skill is removed only if it is unedited.
 
 `AGENTS.md` updates replace only the bounded `<!-- adrkeep:agents:start -->` … `<!-- adrkeep:agents:end -->` block, leaving custom repository rules intact.
 

@@ -1,0 +1,4 @@
+- [x] Delta for the bootstrap requirement and a pending-free scenario in `m4_mcp_and_bootstrap.feature`
+- [x] Four skill texts in `crates/adrkeep-core/skills/`, embedded as `AGENT_SKILLS`
+- [x] `init --agents` writes the pack and removes only an unedited legacy `adr` skill
+- [x] Docs: agent guide skill table, `init --help`, CLI reference regenerated
