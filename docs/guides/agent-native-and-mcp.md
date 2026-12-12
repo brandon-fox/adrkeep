@@ -112,7 +112,7 @@ adrkeep init --mcp
 | `adr-lifecycle` | Accept, reject, deprecate or supersede an ADR, only on the user's ask. |
 | `adr-review` | Run `audit --pre-merge` and fix each finding from its remediation hint. |
 
-The skills point at `adrkeep capabilities --json` and `--help` for flags instead of repeating them. A copy of the earlier single `adr` skill is removed only if it is unedited.
+The skills point at `adrkeep capabilities --json` and `--help` for flags instead of repeating them. `init --agents` owns these four files and rewrites them on every run, so keep team-specific guidance in a skill with its own name. A copy of the earlier single `adr` skill is removed only if it is unedited.
 
 `AGENTS.md` updates replace only the bounded `<!-- adrkeep:agents:start -->` … `<!-- adrkeep:agents:end -->` block, leaving custom repository rules intact.
 

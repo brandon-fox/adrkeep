@@ -93,7 +93,9 @@ pub struct BootstrapReport {
 /// Idempotently creates or updates AI agent skill instructions, `AGENTS.md`, and `.mcp.json`.
 ///
 /// Passing `agents = true` implies `mcp = true`. Unchanged files are skipped so
-/// repeated runs report empty `affected_files`.
+/// repeated runs report empty `affected_files`. The skill files are owned by
+/// adrkeep: each run rewrites them to the embedded text, so team guidance
+/// belongs in a skill of its own name.
 pub fn bootstrap_agent_files(
     repo_root: &Path,
     agents: bool,
@@ -110,11 +112,15 @@ pub fn bootstrap_agent_files(
                 &mut affected,
             )?;
         }
-        remove_unedited_legacy_skill(repo_root, &mut removed)?;
         upsert_agents_md(repo_root, &mut affected)?;
     }
     if agents || mcp {
         upsert_mcp_json(repo_root, &mut affected)?;
+    }
+    // Delete last, so a failure in any write above leaves the legacy skill in place
+    // and a retry still reports its removal.
+    if agents {
+        remove_unedited_legacy_skill(repo_root, &mut removed)?;
     }
     Ok(BootstrapReport {
         affected_files: affected,
@@ -344,6 +350,22 @@ mod tests {
                 skill.name
             );
         }
+    }
+
+    #[test]
+    fn failed_bootstrap_keeps_legacy_skill_for_the_retry() {
+        let dir = TempDir::new().expect("tempdir");
+        let legacy = dir.path().join(LEGACY_SKILL_REL_PATH);
+        fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        fs::write(&legacy, LEGACY_SKILL_CONTENT).unwrap();
+        fs::write(dir.path().join(".mcp.json"), "{ invalid json").unwrap();
+
+        assert!(bootstrap_agent_files(dir.path(), true, false).is_err());
+        assert!(legacy.exists());
+
+        fs::write(dir.path().join(".mcp.json"), "{}").unwrap();
+        let retry = bootstrap_agent_files(dir.path(), true, false).expect("retry");
+        assert_eq!(retry.removed_files, vec![LEGACY_SKILL_REL_PATH]);
     }
 
     #[test]
