@@ -59,6 +59,27 @@ def _(world, name, docstring):
     world.write(name, docstring)
 
 
+@given(P("file {name:q} with frontmatter nested {depth:d} levels deep"))
+def _(world, name, depth):
+    nest = "[" * depth + "]" * depth
+    world.write(name, f"---\nstatus: accepted\ndate: 2020-01-01\nx: {nest}\n---\n\n# Deep\n")
+
+
+@given(P("file {name:q} with frontmatter nested {depth:d} levels deep behind quoted closers"))
+def _(world, name, depth):
+    nest = '["]", ' * depth + "1" + "]" * depth
+    world.write(name, f"---\nstatus: accepted\ndate: 2020-01-01\nx: {nest}\n---\n\n# Deep\n")
+
+
+@given(P("file {name:q} with {count:d} brackets inside a quoted value and a comment"))
+def _(world, name, count):
+    text = "[" * count
+    world.write(
+        name,
+        f"---\nstatus: accepted\ndate: 2020-01-01\nx: '{text}'\ny: \"{text}\"  # {text}\n---\n\n# Brackets\n",
+    )
+
+
 @given(P("file {name:q} containing escapes:"))
 def _(world, name, docstring):
     world.write(name, docstring.encode("utf-8").decode("unicode_escape"))
