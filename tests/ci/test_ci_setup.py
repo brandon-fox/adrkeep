@@ -220,6 +220,9 @@ class PathFilter(unittest.TestCase):
         for name in ("ci.yml", "docs.yml", *REUSABLE):
             self.assertEqual(set(classify(f".github/workflows/{name}").values()), {"true"}, name)
 
+    def test_perf_report_script_needs_only_the_self_test(self):
+        self.assertEqual(self.on("scripts/ci_perf.py"), [])
+
     def test_metadata_only_runs_nothing(self):
         self.assertEqual(set(classify(".github/CODEOWNERS", ".github/labels.yml").values()), {"false"})
 

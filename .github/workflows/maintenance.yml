@@ -1,7 +1,8 @@
 name: Maintenance
 
-# Housekeeping that no PR waits on: label sync when labels.yml changes, and a weekly
-# cargo-deny run because the advisory database moves without any commit here.
+# Housekeeping that no PR waits on: label sync when labels.yml changes, a weekly
+# cargo-deny run because the advisory database moves without any commit here, and a weekly
+# report-only CI performance summary against a rolling baseline.
 # (Scorecard stays in scorecard.yml: publishing results requires a minimal workflow.)
 
 on:
@@ -47,3 +48,29 @@ jobs:
         with:
           command: check
           arguments: --workspace
+
+  ci-perf:
+    name: Weekly CI performance summary
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download recent CI runs and their jobs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p perf/jobs
+          gh api "repos/$REPO/actions/workflows/ci.yml/runs?status=success&per_page=80" > perf/runs.json
+          for id in $(jq -r '.workflow_runs[].id' perf/runs.json); do
+            gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" > "perf/jobs/$id.json"
+          done
+      - name: Summarise against the rolling baseline (report only)
+        run: python3 scripts/ci_perf.py perf/runs.json perf/jobs | tee -a "$GITHUB_STEP_SUMMARY"
