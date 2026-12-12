@@ -466,136 +466,115 @@ pub struct CapabilitiesReport {
     pub resolved_config: ResolvedConfigSummary,
 }
 
-const READY_COMMANDS: &[(&str, &str, SupportTier, &str)] = &[
+const READY_COMMANDS: &[(&str, &str, &str)] = &[
     (
         "capabilities",
         "M0",
-        SupportTier::Experimental,
         "Emit self-describing CLI capabilities, rules, and resolved repository config",
     ),
     (
         "schema",
         "M0",
-        SupportTier::Experimental,
         "Serve embedded Draft 2020-12 JSON Schemas offline",
     ),
     (
         "config",
         "M0",
-        SupportTier::Supported,
         "Inspect or mutate repository configuration and source tier",
     ),
     (
         "mcp",
         "M0",
-        SupportTier::Experimental,
         "Run zero-extra-dependency JSON-RPC 2.0 MCP server over stdio",
     ),
     (
         "inspect",
         "M1",
-        SupportTier::Supported,
         "Parse and inspect a Format v1 or Format v2 ADR record by ID, path, or slug",
     ),
     (
         "list",
         "M1",
-        SupportTier::Supported,
         "Discover and parse ADR records in the configured records directory",
     ),
     (
         "init",
         "M2",
-        SupportTier::Supported,
         "Initialize ADR repository directory, templates, and initial index",
     ),
     (
         "propose",
         "M2",
-        SupportTier::Supported,
         "Create a new ADR draft (XXXX-slug.md or sequential NNNN-slug.md)",
     ),
     (
         "accept",
         "M2",
-        SupportTier::Supported,
         "Accept a proposed ADR and assign its sequential numeric ID",
     ),
     (
         "reject",
         "M2",
-        SupportTier::Supported,
         "Reject a proposed ADR and assign its sequential numeric ID",
     ),
     (
         "deprecate",
         "M2",
-        SupportTier::Supported,
         "Mark an accepted ADR as deprecated with date and reason",
     ),
     (
         "supersede",
         "M2",
-        SupportTier::Supported,
         "Atomically supersede an accepted ADR with bidirectional DAG validation",
     ),
     (
         "index",
         "M2",
-        SupportTier::Supported,
         "Regenerate index.md across all statuses with optional Mermaid lineage",
     ),
     (
         "sync",
         "M2",
-        SupportTier::Supported,
         "Synchronize ADR filenames with their # Title heading slug",
     ),
     (
         "commit",
         "M2",
-        SupportTier::Supported,
         "Stage and commit ADR changes with standardized git-adr messages",
     ),
     (
         "helper",
         "M2",
-        SupportTier::Supported,
         "Run pyadr/git-adr utility helpers (title-slug, title-lowercase, sync-filename)",
     ),
     (
         "pre-merge-checks",
         "M2",
-        SupportTier::Supported,
         "Run git-adr baseline pre-merge checks including ADR006 draft gate",
     ),
     (
         "templates",
         "M3",
-        SupportTier::Experimental,
         "List and inspect 3-tier sandboxed ADR archetypes and schemas",
     ),
     (
         "audit",
         "M3",
-        SupportTier::Supported,
         "Run parallel ADR001-ADR011 governance and schema audits (text/json/github)",
     ),
     (
         "context",
         "M4",
-        SupportTier::Experimental,
         "Return token-budgeted active ADRs and do_not_follow guardrails for paths/diff",
     ),
     (
         "release",
         "M5",
-        SupportTier::Experimental,
         "Evaluate read-only REL001-REL010 release readiness gates and Conventional Commit bump status (release-please owns the release)",
     ),
 ];
 
-const PLANNED_COMMANDS: &[(&str, &str, SupportTier, &str)] = &[];
+const PLANNED_COMMANDS: &[(&str, &str, &str)] = &[];
 
 const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
     (
@@ -666,15 +645,22 @@ const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
     ),
 ];
 
-fn map_commands(
-    rows: &[(&str, &str, SupportTier, &str)],
-    status: CommandStatus,
-) -> Vec<CommandDescriptor> {
+/// ADR-0008 tier of a command. Commands not named here are supported.
+fn command_tier(name: &str) -> SupportTier {
+    match name {
+        "capabilities" | "schema" | "mcp" | "templates" | "context" | "release" => {
+            SupportTier::Experimental
+        }
+        _ => SupportTier::Supported,
+    }
+}
+
+fn map_commands(rows: &[(&str, &str, &str)], status: CommandStatus) -> Vec<CommandDescriptor> {
     rows.iter()
-        .map(|(name, milestone, tier, summary)| CommandDescriptor {
+        .map(|(name, milestone, summary)| CommandDescriptor {
             name: (*name).to_string(),
             status,
-            tier: *tier,
+            tier: command_tier(name),
             milestone: (*milestone).to_string(),
             summary: (*summary).to_string(),
         })
