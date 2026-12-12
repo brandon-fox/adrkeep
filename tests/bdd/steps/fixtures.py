@@ -59,6 +59,11 @@ def _(world, name, docstring):
     world.write(name, docstring)
 
 
+@given(P("file {name:q} containing escapes:"))
+def _(world, name, docstring):
+    world.write(name, docstring.encode("utf-8").decode("unicode_escape"))
+
+
 @given(P("file {name:q} with a UTF-8 BOM containing:"))
 def _(world, name, docstring):
     world.write(name, "\ufeff" + docstring.removeprefix("\n"))
