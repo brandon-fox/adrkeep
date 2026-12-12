@@ -7,7 +7,7 @@ Reads the JSON the weekly maintenance job downloads with `gh api` (no network he
   jobs/<id>.json   the response of GET /repos/{repo}/actions/runs/<id>/jobs, one per run
 
 and prints Markdown for $GITHUB_STEP_SUMMARY. It opens no issues and fails nothing:
-the baseline is the trailing median of the latest runs, never a pinned number.
+the baseline is the trailing median of the latest runs, never a pinned number (ADR-0020).
 Growth is flagged as slower, shrinking as faster, and the goal is always faster.
 
 Queue time (GitHub had no runner for us) is kept apart from run time (our pipeline),

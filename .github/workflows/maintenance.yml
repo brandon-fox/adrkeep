@@ -2,7 +2,7 @@ name: Maintenance
 
 # Housekeeping that no PR waits on: label sync when labels.yml changes, a weekly
 # cargo-deny run because the advisory database moves without any commit here, and a weekly
-# report-only CI performance summary against a rolling baseline.
+# report-only CI performance summary against a rolling baseline (ADR-0020).
 # (Scorecard stays in scorecard.yml: publishing results requires a minimal workflow.)
 
 on:
