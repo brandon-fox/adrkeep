@@ -6,7 +6,7 @@ Feature: Writes keep modes and never reuse IDs
   @issue-75
   Scenario: New and rewritten records keep normal file modes and read-only files are refused
     Given an initialized v2 repository
-    Then file "docs/adr/0000-record-architecture-decisions.md" has POSIX mode 644
+    Then file "docs/adr/0000-record-architecture-decisions.md" has the mode of a newly created file
     When I invoke the "adrkeep" entrypoint with args "propose 'Ro' --json"
     And I make file "docs/adr/XXXX-ro.md" read-only
     And I invoke the "adrkeep" entrypoint with args "accept XXXX-ro --json"

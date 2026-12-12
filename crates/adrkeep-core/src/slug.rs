@@ -13,10 +13,22 @@ use unicode_normalization::UnicodeNormalization;
 /// their ASCII base characters while stripping combining diacritic marks rather
 /// than splitting words on accents.
 pub fn slugify(title: &str) -> String {
-    let mut out = String::with_capacity(title.len());
+    kebab(&transliterate(
+        &transliterate_non_latin(title).nfkd().collect::<String>(),
+    ))
+}
+
+/// The slug adrkeep wrote before non-Latin transliteration: non-Latin letters were dropped.
+/// Kept only so records named that way still match their titles.
+fn legacy_slugify(title: &str) -> String {
+    kebab(&title.nfkd().collect::<String>())
+}
+
+fn kebab(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
     let mut prev_hyphen = true; // suppresses leading hyphens
 
-    for ch in transliterate(&title.nfkd().collect::<String>()).chars() {
+    for ch in text.chars() {
         if ch.is_ascii_alphanumeric() {
             out.push(ch.to_ascii_lowercase());
             prev_hyphen = false;
@@ -59,6 +71,14 @@ pub fn strip_title_number_prefix(title: &str) -> &str {
     if sep.len() == rest.len() || sep.trim().is_empty() {
         return title;
     }
+    // Without an "ADR" prefix the number must be clearly a record number ("1. X", "0007 - X"):
+    // "24-hour retention" and "2024 roadmap" keep their numbers.
+    let has_adr_prefix = after_adr.len() != trimmed.len();
+    let delimited = rest.starts_with(['.', ':', ')'])
+        || rest.trim_start().starts_with(['-', '\u{2013}', '\u{2014}']) && rest.starts_with(' ');
+    if !has_adr_prefix && !delimited {
+        return title;
+    }
     sep.trim_start()
 }
 
@@ -92,7 +112,55 @@ pub fn title_slug(title: &str) -> String {
 /// Returns `true` when `slug` matches `title`, with or without its numbering prefix, capped
 /// or (for files written before the cap) in full.
 pub fn slug_matches_title(slug: &str, title: &str) -> bool {
-    slug == title_slug(title) || slug == filename_slug(title) || slug == slugify(title)
+    let bare = strip_title_number_prefix(title);
+    slug == title_slug(title)
+        || slug == filename_slug(title)
+        || slug == slugify(title)
+        || slug == slugify(bare)
+        || slug == legacy_slugify(title)
+        || slug == legacy_slugify(bare)
+}
+
+/// Transliterates non-Latin letters on the composed (NFC) text, before NFKD would split a
+/// letter such as `が` into `か` plus a voicing mark and lose the voicing (`ga` would become
+/// `ka`). Latin letters are left for NFKD, which folds their accents.
+fn transliterate_non_latin(title: &str) -> String {
+    let mut out = String::with_capacity(title.len());
+    for ch in title.nfc() {
+        // The katakana length mark has no sound of its own; unidecode drops it.
+        if ch == '\u{30fc}' {
+            continue;
+        }
+        let latin = ch.nfkd().next().is_some_and(|base| base.is_ascii())
+            || matches!(
+                ch,
+                'ß' | 'ẞ'
+                    | 'ø'
+                    | 'Ø'
+                    | 'ł'
+                    | 'Ł'
+                    | 'ı'
+                    | 'æ'
+                    | 'Æ'
+                    | 'œ'
+                    | 'Œ'
+                    | 'đ'
+                    | 'Đ'
+                    | 'ð'
+                    | 'Ð'
+                    | 'þ'
+                    | 'Þ'
+            );
+        if ch.is_ascii() || latin || !ch.is_alphabetic() {
+            out.push(ch);
+        } else {
+            match deunicode::deunicode_char(ch) {
+                Some(ascii) if !ascii.is_empty() => out.push_str(ascii),
+                _ => out.push(ch),
+            }
+        }
+    }
+    out
 }
 
 /// Spells Latin letters that NFKD leaves undecomposed the way `unidecode`
@@ -149,6 +217,10 @@ mod tests {
         assert_eq!(slugify("Привет мир"), "privet-mir");
         assert_eq!(slugify("Ελληνικά test"), "ellenika-test");
         assert_eq!(slugify("🚀 Launch"), "launch");
+        assert_eq!(slugify("\u{304c}"), "ga", "composed voiced kana");
+        assert_eq!(slugify("\u{304b}\u{3099}"), "ga", "decomposed voiced kana");
+        assert_eq!(slugify("Café 東京"), "cafe-dong-jing");
+        assert_eq!(slugify("データ"), "deta");
     }
 
     // Issue #148: numbering prefixes in H1 titles are not part of the filename slug.
@@ -161,11 +233,27 @@ mod tests {
         assert_eq!(strip_title_number_prefix("2FA rollout"), "2FA rollout");
         assert_eq!(strip_title_number_prefix("ADR123abc"), "ADR123abc");
         assert_eq!(strip_title_number_prefix("42"), "42");
+        assert_eq!(
+            strip_title_number_prefix("24-hour retention"),
+            "24-hour retention"
+        );
+        assert_eq!(strip_title_number_prefix("2024 roadmap"), "2024 roadmap");
+        assert_eq!(strip_title_number_prefix("12) Use X"), "Use X");
+        assert_eq!(strip_title_number_prefix("ADR-7 Use X"), "Use X");
         assert_eq!(strip_title_number_prefix("Use X"), "Use X");
         assert_eq!(title_slug("ADR-0001: Use X"), "use-x");
         assert!(slug_matches_title("use-x", "ADR-0001: Use X"));
         assert!(slug_matches_title("adr-0001-use-x", "ADR-0001: Use X"));
         assert!(!slug_matches_title("use-y", "ADR-0001: Use X"));
+        // Files named before transliteration (non-Latin letters dropped) still match.
+        assert!(slug_matches_title("cafe", "Café 東京"));
+        assert!(slug_matches_title("cafe-dong-jing", "Café 東京"));
+        // A full-length, prefix-stripped slug written before the length cap still matches.
+        let long = format!("ADR-0001: {}", "word ".repeat(30));
+        assert!(slug_matches_title(
+            &slugify(strip_title_number_prefix(&long)),
+            &long
+        ));
     }
 
     #[test]

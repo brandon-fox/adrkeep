@@ -85,12 +85,20 @@ def _(world, adr_id, status):
     assert world.inspect(adr_id)["frontmatter"]["status"] == status
 
 
-@then(P("file {rel:q} has POSIX mode {mode}"))
-def _(world, rel, mode):
+@then(P("file {rel:q} has the mode of a newly created file"))
+def _(world, rel):
+    """Compares with a file this process creates under the same umask as the binary."""
     if os.name != "posix":
         return
-    actual = (world.repo / rel).stat().st_mode & 0o777
-    assert actual == int(mode, 8), f"{rel}: {oct(actual)} != {mode}"
+    target = world.repo / rel
+    reference = target.parent / ".mode-reference"
+    reference.write_text("")
+    try:
+        expected = reference.stat().st_mode & 0o777
+    finally:
+        reference.unlink()
+    actual = target.stat().st_mode & 0o777
+    assert actual == expected, f"{rel}: {oct(actual)} != {oct(expected)}"
 
 
 @given(P("file {rel:q} is read-only"))

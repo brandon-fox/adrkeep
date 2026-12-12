@@ -210,6 +210,15 @@ fn apply_git_workflow(
         return Ok(());
     }
 
+    if opts.commit && opts.no_stage {
+        // `git commit --only <paths>` always records the working tree, so `--no-stage`
+        // cannot keep unstaged edits out of the commit.
+        return Err(LifecycleError::InvalidInput {
+            message: "--commit cannot be combined with --no-stage".to_string(),
+            hint: "Drop --no-stage to commit the ADR files, or drop --commit and commit them yourself."
+                .to_string(),
+        });
+    }
     let should_stage =
         (ctx.persona == InvocationPersona::GitAdr || opts.stage || opts.commit) && !opts.no_stage;
     if should_stage {
@@ -441,7 +450,7 @@ pub(crate) fn run_propose(
         }
         let branch = format!("adr/propose-{slug}");
         let git = GitClient::new(ctx.repo_root);
-        let base = git.resolve_base_branch(&ctx.cfg.base_branch);
+        let base = git.resolve_base_branch(&ctx.cfg.base_branch, ctx.cfg.base_branch_explicit);
         if let Err(err) = git.checkout_new_branch(&branch, Some(&base)) {
             return emit_lifecycle_result("propose", ctx.json_mode, Err(LifecycleError::Git(err)));
         }
@@ -498,13 +507,25 @@ pub(crate) fn run_supersede(
 }
 
 /// `commit` only ever stages ADR files: each path must be a plain relative path (from the
-/// repository root) under `records_dir`.
+/// repository root, `./` allowed) to `records_dir` or a file or folder inside it.
 fn ensure_inside_records_dir(ctx: CmdContext<'_>, path: &Path) -> Result<(), LifecycleError> {
+    use std::path::Component;
     let rel = path.strip_prefix(ctx.repo_root).unwrap_or(path);
-    let plain = rel
-        .components()
-        .all(|c| matches!(c, std::path::Component::Normal(_)));
-    if plain && rel.starts_with(Path::new(&ctx.cfg.records_dir)) {
+    let without_cur_dir = |p: &Path| -> Option<PathBuf> {
+        p.components()
+            .filter(|c| !matches!(c, Component::CurDir))
+            .map(|c| match c {
+                Component::Normal(part) => Some(part),
+                _ => None,
+            })
+            .collect()
+    };
+    let records_dir = without_cur_dir(Path::new(&ctx.cfg.records_dir));
+    let inside = match (without_cur_dir(rel), records_dir) {
+        (Some(rel), Some(dir)) => rel.starts_with(&dir),
+        _ => false,
+    };
+    if inside {
         return Ok(());
     }
     Err(LifecycleError::InvalidInput {

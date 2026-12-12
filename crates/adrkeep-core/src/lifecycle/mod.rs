@@ -342,26 +342,6 @@ fn create_new_rel(
     Ok(rel_path(repo_root, path))
 }
 
-/// Like [`atomic_write_rel`] but keeps the permissions of `like` when `path` is new.
-fn write_like_rel(
-    repo_root: &Path,
-    path: &Path,
-    like: &Path,
-    content: &str,
-) -> Result<String, LifecycleError> {
-    ensure_inside_repo(repo_root, path)?;
-    let tmp =
-        stage_temp_file_like(path, Some(like), content).map_err(|source| LifecycleError::Io {
-            path: path.display().to_string(),
-            source,
-        })?;
-    tmp.persist(path).map_err(|err| LifecycleError::Io {
-        path: path.display().to_string(),
-        source: err.error,
-    })?;
-    Ok(rel_path(repo_root, path))
-}
-
 /// Rejects control characters (including CR/LF, ESC and C1 codes) in a single-line field, so
 /// a value can neither add Format v1 metadata bullets nor carry terminal escape sequences.
 pub fn validate_single_line(field: &str, value: &str) -> Result<(), LifecycleError> {
@@ -369,9 +349,18 @@ pub fn validate_single_line(field: &str, value: &str) -> Result<(), LifecycleErr
 }
 
 fn validate_text(field: &str, value: &str, multi_line: bool) -> Result<(), LifecycleError> {
-    let bad = value
-        .chars()
-        .find(|c| c.is_control() && !(multi_line && matches!(c, '\n' | '\r' | '\t')));
+    // In multi-line fields a CR is allowed only as part of a CRLF line ending; a lone CR
+    // would let terminal output overwrite the start of a line.
+    let mut chars = value.chars().peekable();
+    let mut bad = None;
+    while let Some(c) = chars.next() {
+        let allowed =
+            multi_line && (matches!(c, '\n' | '\t') || (c == '\r' && chars.peek() == Some(&'\n')));
+        if c.is_control() && !allowed {
+            bad = Some(c);
+            break;
+        }
+    }
     match bad {
         None => Ok(()),
         Some(c) => Err(LifecycleError::InvalidInput {
@@ -1219,8 +1208,25 @@ pub fn sync_filenames_for(
         .iter()
         .map(|(src, dest)| Ok((src, dest, read_str(src)?)))
         .collect::<Result<Vec<_>, LifecycleError>>()?;
+    // Stage every output (containment, read-only and permission checks included) before
+    // persisting any, so a failure part-way leaves every source file unchanged.
+    let mut temps = Vec::with_capacity(staged.len());
     for (src, dest, content) in &staged {
-        affected.push(write_like_rel(repo_root, dest, src, content)?);
+        ensure_inside_repo(repo_root, dest)?;
+        let tmp = stage_temp_file_like(dest, Some(src), content).map_err(|source| {
+            LifecycleError::Io {
+                path: dest.display().to_string(),
+                source,
+            }
+        })?;
+        temps.push((tmp, *dest));
+    }
+    for (tmp, dest) in temps {
+        tmp.persist(dest).map_err(|err| LifecycleError::Io {
+            path: dest.display().to_string(),
+            source: err.error,
+        })?;
+        affected.push(rel_path(repo_root, dest));
     }
     // Compare canonical paths: sources may come back resolved through a symlink
     // (e.g. macOS /var -> /private/var) while destinations are built unresolved.
@@ -1378,6 +1384,24 @@ mod tests {
         let b = fs::read_to_string(dir.path().join("docs/adr/XXXX-b.md")).expect("b");
         assert!(a.contains("# A") && a.contains("body-of-b"), "{a}");
         assert!(b.contains("# B") && b.contains("body-of-a"), "{b}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sync_failure_part_way_leaves_every_file_unchanged() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        write_draft(dir.path(), "XXXX-a.md", "Q", "body-of-a");
+        write_draft(dir.path(), "XXXX-b.md", "C", "body-of-b");
+        write_draft(dir.path(), "XXXX-c.md", "B", "body-of-c");
+        let adr = dir.path().join("docs/adr");
+        fs::set_permissions(adr.join("XXXX-c.md"), fs::Permissions::from_mode(0o444))
+            .expect("chmod");
+        sync_filenames(dir.path(), &cfg).expect_err("read-only swap partner");
+        assert!(!adr.join("XXXX-q.md").exists(), "nothing may be persisted");
+        let b = fs::read_to_string(adr.join("XXXX-b.md")).expect("b");
+        assert!(b.contains("body-of-b"), "{b}");
     }
 
     // macOS temp dirs live behind a symlink (/var -> /private/var); a swap must
@@ -1735,6 +1759,8 @@ mod tests {
         };
         assert!(propose_adr(dir.path(), &cfg, "Bad tag", &bad_list, None).is_err());
         assert!(validate_single_line("reason", "bye\n* Status: accepted").is_err());
+        assert!(validate_text("body", "a\r\nb\tc\n", true).is_ok());
+        assert!(validate_text("body", "safe\rspoof", true).is_err());
     }
 
     // Issue #85: a records_dir swapped for an outside symlink after config load is refused

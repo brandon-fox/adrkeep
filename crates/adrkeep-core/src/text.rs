@@ -20,13 +20,41 @@ pub fn terminal_safe(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// Like [`terminal_safe`] but also escapes `\n` and `\t`, for a field (a file name, a title)
+/// that is printed inside one line of output and must not start a forged line of its own.
+pub fn single_line(text: &str) -> Cow<'_, str> {
+    if !text.chars().any(char::is_control) {
+        return Cow::Borrowed(text);
+    }
+    Cow::Owned(
+        text.chars()
+            .map(|c| {
+                if c.is_control() {
+                    format!("\\u{{{:x}}}", u32::from(c))
+                } else {
+                    c.to_string()
+                }
+            })
+            .collect(),
+    )
+}
+
 fn needs_escape(c: char) -> bool {
     c.is_control() && c != '\n' && c != '\t'
 }
 
 #[cfg(test)]
 mod tests {
-    use super::terminal_safe;
+    use super::{single_line, terminal_safe};
+
+    #[test]
+    fn single_line_escapes_newlines_too() {
+        assert_eq!(single_line("ok.md"), "ok.md");
+        assert_eq!(
+            single_line("a.md\nerror [ADR001] x"),
+            "a.md\\u{a}error [ADR001] x"
+        );
+    }
 
     #[test]
     fn escapes_terminal_sequences_but_keeps_layout() {

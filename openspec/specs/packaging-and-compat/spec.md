@@ -47,14 +47,14 @@ Every persona SHALL accept pyadr's cleo global options (`-n/--no-interaction`, `
 - **THEN** each exits 0 with the same effect as the command without those options
 
 ### Requirement: commit is scoped to literal ADR paths
-`adrkeep commit` MUST refuse paths that are not plain relative paths under records_dir, pass paths to git as literal pathspecs, and commit only those paths, leaving other staged changes staged.
+`adrkeep commit` MUST refuse paths that are not plain relative paths (`./` allowed) under records_dir, pass paths to git as literal pathspecs, and commit only those paths, including both sides of a rename, leaving other staged changes staged. Lifecycle commands SHALL refuse `--commit` with `--no-stage`.
 
 #### Scenario: Pathspec magic and pre-staged files
 - **WHEN** `adrkeep commit propose ':(top)*'` runs, then `notes.txt` is staged and `adrkeep commit propose docs/adr/XXXX-scoped.md` runs
 - **THEN** the first exits `2` with `INVALID_INPUT`; the second commits only the ADR and `notes.txt` stays staged
 
 ### Requirement: propose --branch finds the default branch
-When `base_branch` is the unset default `main` and no `main` ref exists, `propose --branch` SHALL cut the ADR branch from `origin/HEAD`, else the current branch. A configured `base_branch` MUST be used as given.
+When `base_branch` is the unset default `main` and no `main` ref exists, `propose --branch` SHALL cut the ADR branch from `origin/HEAD` when its target exists, else the current branch. A configured (file, git config or `ADR_BASE_BRANCH`) `base_branch` MUST be used as given.
 
 #### Scenario: master-only repository
 - **WHEN** a repository whose only branch is `master` has no adrkeep base_branch config and `adrkeep propose "Use X" --branch` runs

@@ -206,7 +206,9 @@ fn patch_v2(raw: &str, patch: &MutationPatch) -> Result<String, ParseError> {
     };
     // Validate against the typed model, but mutate the raw mapping so fields the
     // model doesn't know about (archetype-specific keys) survive the write.
-    let _: AdrFrontmatter = serde_yaml::from_str(split.yaml_slice).map_err(invalid_yaml)?;
+    // Same normalization as the parser, so `status: Accepted` or `approved` stays writable.
+    let _: AdrFrontmatter =
+        crate::parser::frontmatter_v2::deserialize_frontmatter(&split, "<memory>")?;
     let mut fm: serde_yaml::Mapping =
         serde_yaml::from_str(split.yaml_slice).map_err(invalid_yaml)?;
     let set = |fm: &mut serde_yaml::Mapping, key: &str, value: &str| {
@@ -356,27 +358,32 @@ fn migrate_v1_body(raw: &str, file_path: &str) -> Result<String, ParseError> {
     Ok(format!("---{eol}{yaml}---{eol}{eol}{body}"))
 }
 
-/// Picks the permissions a rewritten file should keep: those of `target` when it exists, else
-/// those of `like` (the file it replaces, e.g. a renamed draft). A read-only reference file is
-/// refused rather than silently replaced.
+/// Picks the permissions a rewritten file should keep: those of `like` (the file whose content
+/// moves to `target`, e.g. a renamed draft or one side of a sync swap) when it exists, else
+/// those of `target`. A read-only reference file or destination is refused rather than
+/// silently replaced.
 fn reference_permissions(
     target: &Path,
     like: Option<&Path>,
 ) -> Result<Option<std::fs::Permissions>, std::io::Error> {
-    let reference = if target.exists() {
-        Some(target)
-    } else {
-        like.filter(|p| p.exists())
+    let refuse = |path: &Path| {
+        std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!("refusing to replace read-only file '{}'", path.display()),
+        )
     };
+    if target.exists() && std::fs::metadata(target)?.permissions().readonly() {
+        return Err(refuse(target));
+    }
+    let reference = like
+        .filter(|p| p.exists())
+        .or_else(|| target.exists().then_some(target));
     let Some(path) = reference else {
         return Ok(None);
     };
     let perms = std::fs::metadata(path)?.permissions();
     if perms.readonly() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            format!("refusing to replace read-only file '{}'", path.display()),
-        ));
+        return Err(refuse(path));
     }
     Ok(Some(perms))
 }
@@ -384,29 +391,48 @@ fn reference_permissions(
 /// Stages `content` into a flushed [`NamedTempFile`] inside `target`'s parent directory.
 ///
 /// Creating the temp file in the same directory guarantees `persist()` executes
-/// an atomic same-filesystem `rename` without `EXDEV` cross-device errors. The temp file
-/// takes the permissions of `target` (or `like`) when one exists, and otherwise the
-/// default for new files (`0666` minus the umask on Unix), never tempfile's private `0600`.
+/// an atomic same-filesystem `rename` without `EXDEV` cross-device errors. The content is
+/// written while the temp file is private (owner read/write only). Its final permissions,
+/// applied before it is returned, are those of `like` or `target` when one exists, and
+/// otherwise the platform default for a newly created file (on Unix, what the umask allows).
 pub fn stage_temp_file_like(
     target: &Path,
     like: Option<&Path>,
     content: &str,
 ) -> Result<NamedTempFile, std::io::Error> {
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
-    let perms = reference_permissions(target, like)?;
-    let mut builder = tempfile::Builder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        builder.permissions(std::fs::Permissions::from_mode(0o666));
-    }
-    let mut tmp = builder.tempfile_in(parent)?;
-    if let Some(perms) = perms {
-        std::fs::set_permissions(tmp.path(), perms)?;
-    }
+    let reference = reference_permissions(target, like)?;
+    // Open the temp file the way any new file is created, so its initial mode is the
+    // platform default; remember it, then make the file private until it is complete.
+    let mut tmp = tempfile::Builder::new().make_in(parent, |path| {
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(path)
+    })?;
+    let final_perms = match reference {
+        Some(perms) => perms,
+        None => tmp.as_file().metadata()?.permissions(),
+    };
+    set_private(tmp.path())?;
     tmp.write_all(content.as_bytes())?;
     tmp.flush()?;
+    std::fs::set_permissions(tmp.path(), final_perms)?;
     Ok(tmp)
+}
+
+/// Restricts `path` to owner read/write while it is being written.
+#[cfg(unix)]
+fn set_private(path: &Path) -> Result<(), std::io::Error> {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+}
+
+/// Non-Unix platforms have no group/other bits to restrict.
+#[cfg(not(unix))]
+fn set_private(_path: &Path) -> Result<(), std::io::Error> {
+    Ok(())
 }
 
 /// [`stage_temp_file_like`] keeping `target`'s own permissions.
@@ -440,6 +466,50 @@ mod tests {
     use super::*;
     use crate::parser::parse_adr_str;
     use tempfile::TempDir;
+
+    #[cfg(unix)]
+    fn mode_of(path: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::metadata(path).expect("meta").permissions().mode() & 0o777
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn staged_file_takes_source_mode_over_destination_mode() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = TempDir::new().expect("tmp");
+        let (src, dest) = (dir.path().join("a.md"), dir.path().join("b.md"));
+        std::fs::write(&src, "a").expect("src");
+        std::fs::write(&dest, "b").expect("dest");
+        std::fs::set_permissions(&src, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+        let tmp = stage_temp_file_like(&dest, Some(&src), "x").expect("stage");
+        assert_eq!(mode_of(tmp.path()), 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn new_file_gets_the_default_mode_of_a_freshly_created_file() {
+        let dir = TempDir::new().expect("tmp");
+        let reference = dir.path().join("reference");
+        std::fs::write(&reference, "").expect("reference");
+        let target = dir.path().join("new.md");
+        atomic_create_str_like(&target, None, "x").expect("create");
+        assert_eq!(mode_of(&target), mode_of(&reference));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_only_destination_is_refused_even_with_a_source() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = TempDir::new().expect("tmp");
+        let (src, dest) = (dir.path().join("a.md"), dir.path().join("b.md"));
+        std::fs::write(&src, "a").expect("src");
+        std::fs::write(&dest, "b").expect("dest");
+        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o444)).expect("chmod");
+        let err = stage_temp_file_like(&dest, Some(&src), "x").expect_err("read-only");
+        assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
+    }
 
     #[test]
     fn format_preserving_v1_patch_leaves_body_untouched() {

@@ -46,25 +46,80 @@ fn check_yaml_bounds(yaml: &str, file_path: &str) -> Result<(), ParseError> {
             hint,
         ));
     }
-    let mut depth = 0usize;
-    for b in yaml.bytes() {
-        match b {
-            b'[' | b'{' => {
-                depth += 1;
-                if depth > MAX_FLOW_DEPTH {
-                    return Err(ParseError::adr003(
-                        file_path,
-                        1,
-                        format!("YAML frontmatter nests deeper than {MAX_FLOW_DEPTH} levels."),
-                        hint,
-                    ));
-                }
-            }
-            b']' | b'}' => depth = depth.saturating_sub(1),
-            _ => {}
-        }
+    if flow_depth(yaml) > MAX_FLOW_DEPTH {
+        return Err(ParseError::adr003(
+            file_path,
+            1,
+            format!("YAML frontmatter nests deeper than {MAX_FLOW_DEPTH} levels."),
+            hint,
+        ));
     }
     Ok(())
+}
+
+/// Deepest `[`/`{` flow nesting in `yaml`, ignoring brackets inside quoted scalars, inside
+/// plain scalars (`title: a [b]`) and in comments. Stops counting once past the limit.
+fn flow_depth(yaml: &str) -> usize {
+    let (mut depth, mut deepest) = (0usize, 0usize);
+    // Last non-blank character outside scalars on this line; `None` at the start of a line.
+    let mut prev: Option<char> = None;
+    let mut after_blank = true;
+    let mut chars = yaml.chars().peekable();
+    while let Some(c) = chars.next() {
+        let blank_before =
+            std::mem::replace(&mut after_blank, matches!(c, ' ' | '\t' | '\r' | '\n'));
+        let token_start = prev.is_none_or(|p| matches!(p, '[' | '{' | ',' | ':' | '-' | '?'));
+        match c {
+            '\n' => {
+                prev = None;
+                continue;
+            }
+            ' ' | '\t' | '\r' => continue,
+            '#' if blank_before => {
+                // A comment (`#` after a blank or at line start) runs to the end of the line.
+                while chars.next_if(|&n| n != '\n').is_some() {}
+                continue;
+            }
+            '\'' if token_start => {
+                // `''` is an escaped quote inside a single-quoted scalar.
+                while let Some(n) = chars.next() {
+                    if n == '\'' && chars.next_if_eq(&'\'').is_none() {
+                        break;
+                    }
+                }
+            }
+            '"' if token_start => {
+                while let Some(n) = chars.next() {
+                    match n {
+                        '\\' => {
+                            chars.next();
+                        }
+                        '"' => break,
+                        _ => {}
+                    }
+                }
+            }
+            '[' | '{' if token_start => {
+                depth += 1;
+                deepest = deepest.max(depth);
+                if deepest > MAX_FLOW_DEPTH {
+                    return deepest;
+                }
+            }
+            ']' | '}' if depth > 0 => depth -= 1,
+            ':' | ',' => {}
+            _ if !token_start => {
+                // Inside a plain scalar: skip to the next character that can end it.
+                while chars
+                    .next_if(|&n| !matches!(n, '\n' | ' ' | '\t' | ',' | ':' | ']' | '}'))
+                    .is_some()
+                {}
+            }
+            _ => {}
+        }
+        prev = Some(c);
+    }
+    deepest
 }
 
 /// Splits a Format v2 document into YAML frontmatter and Markdown body slices.
@@ -137,7 +192,16 @@ fn build_links(fm: &AdrFrontmatter, yaml_slice: &str, yaml_start_line: usize) ->
         });
     }
     if let Some(ref target) = fm.superseded_by {
-        let by_line = find_yaml_key_line(yaml_slice, "superseded_by", yaml_start_line);
+        // A link inferred from `status: superseded by NNNN` points at the status line.
+        let key = if yaml_slice
+            .lines()
+            .any(|l| l.trim_start().starts_with("superseded_by:"))
+        {
+            "superseded_by"
+        } else {
+            "status"
+        };
+        let by_line = find_yaml_key_line(yaml_slice, key, yaml_start_line);
         links.push(AdrLink {
             target_numeric_id: target.clone(),
             relation_type: LinkRelation::SupersededBy,
@@ -183,19 +247,24 @@ fn normalize_status(
         crate::parser::madr_v1::parse_status_value(&raw, line, file_path)?;
     mapping.insert("status".into(), status.as_str().into());
     if let Some(id) = superseded_by {
-        if !mapping.contains_key("superseded_by") {
+        if is_absent(mapping, "superseded_by") {
             mapping.insert("superseded_by".into(), id.into());
         }
     }
     if let Some(reason) = deprecation_reason.filter(|r| !r.is_empty()) {
-        if !mapping.contains_key("deprecation_reason") {
+        if is_absent(mapping, "deprecation_reason") {
             mapping.insert("deprecation_reason".into(), reason.into());
         }
     }
     Ok(())
 }
 
-fn deserialize_frontmatter(
+// An explicit `key: null` counts as absent, so the status phrase can still fill it.
+fn is_absent(mapping: &serde_yaml::Mapping, key: &str) -> bool {
+    mapping.get(key).is_none_or(serde_yaml::Value::is_null)
+}
+
+pub(crate) fn deserialize_frontmatter(
     split: &SplitFrontmatter<'_>,
     file_path: &str,
 ) -> Result<AdrFrontmatter, ParseError> {

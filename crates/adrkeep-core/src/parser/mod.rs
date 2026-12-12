@@ -189,7 +189,15 @@ fn is_helper_file(path: &Path, lower_name: &str) -> bool {
         return true;
     }
     let (numeric_id, is_draft_xxxx, _) = parse_filename_identity(path);
-    numeric_id.is_none() && !is_draft_xxxx && lower_name.contains("template")
+    let stem = lower_name.strip_suffix(".md").unwrap_or(lower_name);
+    // Only names that *are* a template (`template`, `adr-template`, `template_madr`), not a
+    // record that mentions templates (`use-templates-for-x`).
+    let is_template_name = stem == "template"
+        || stem.ends_with("-template")
+        || stem.ends_with("_template")
+        || stem.starts_with("template-")
+        || stem.starts_with("template_");
+    numeric_id.is_none() && !is_draft_xxxx && is_template_name
 }
 
 /// Lists sorted ADR `*.md` paths inside `records_dir`, skipping non-ADR helper files
@@ -383,6 +391,20 @@ mod tests {
         );
         let err = parse_adr_str(&doc("maybe"), "docs/adr/0001-t.md").expect_err("bad");
         assert!(err.to_string().contains("maybe"), "{err}");
+        let null_link =
+            "---\nstatus: superseded by 0003\nsuperseded_by: null\ndate: 2020-01-01\n---\n\n# T\n";
+        let rec = parse_adr_str(null_link, "docs/adr/0001-t.md").expect("null");
+        assert_eq!(rec.frontmatter.superseded_by.as_deref(), Some("0003"));
+        let rec = parse_adr_str(&doc("superseded by 0003"), "docs/adr/0001-t.md").expect("sup");
+        let link = rec
+            .links
+            .iter()
+            .find(|l| l.target_numeric_id == "0003")
+            .expect("link");
+        assert_eq!(
+            link.line_number, 2,
+            "inferred link points at the status line"
+        );
     }
 
     // Issue #145: helper files are skipped, numbered records never are.
@@ -395,6 +417,7 @@ mod tests {
             "template.md",
             "0012-adopt-template-engine.md",
             "XXXX-template-pack.md",
+            "use-templates-for-reports.md",
         ] {
             fs::write(dir.path().join(name), "x").expect("write");
         }
@@ -405,7 +428,11 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            ["0012-adopt-template-engine.md", "XXXX-template-pack.md"]
+            [
+                "0012-adopt-template-engine.md",
+                "XXXX-template-pack.md",
+                "use-templates-for-reports.md"
+            ]
         );
     }
 
