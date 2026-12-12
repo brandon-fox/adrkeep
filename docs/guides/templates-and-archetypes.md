@@ -19,7 +19,7 @@ adrkeep templates show default
 ```
 
 !!! note "Deferred past v0.1"
-    Organization template packs (`template_pack_dir`) are in the binary but outside the v0.1 contract per [ADR-0008](../adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md), so they are not documented here. The `security-waiver`, `data-contract`, `vendor-eval` and `rfc-lite` archetypes were removed; a repository whose ADRs use one can copy its `template.md.j2` and `schema.yaml` from the [`pre-deferred-removal`](https://github.com/brandon-fox/adrkeep/tree/pre-deferred-removal/crates/adrkeep-core/src/templates/builtins.rs) tag into `docs/adr/.templates/<name>/`, as this repository does for `vendor-eval`.
+    Organization template packs (`template_pack_dir`) are in the binary but outside the v0.1 contract per [ADR-0008](../adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md), so they are not documented here. The `security-waiver`, `data-contract`, `vendor-eval` and `rfc-lite` archetypes were removed. If your ADRs use one, add it back as a repo-local archetype: create `docs/adr/.templates/<name>/template.md.j2` and `schema.yaml`, taking the template text (`TPL_<NAME>`) and schema fields (`all_builtins()`) from [`builtins.rs` at the `pre-deferred-removal` tag](https://github.com/brandon-fox/adrkeep/blob/pre-deferred-removal/crates/adrkeep-core/src/templates/builtins.rs). This repository does that for `vendor-eval`; copy its [`.templates/vendor-eval/`](https://github.com/brandon-fox/adrkeep/tree/main/docs/adr/.templates/vendor-eval) as the file layout.
 
 ---
 

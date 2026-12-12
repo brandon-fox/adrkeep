@@ -114,7 +114,7 @@ The milestones record what was built. What is *supported* is narrower: [ADR-0008
 | :--- | :--- | :--- |
 | **M0: SDD Foundation & CLI Skeleton** | Cargo workspace, JSON envelope, `capabilities`, `schema`, `config`, multi-call `argv[0]`, stdio MCP skeleton | **Implemented** |
 | **M1: Config, Dual Parser & Writer** | 6-tier `ResolvedConfig`, Unicode slugifier, Format v1/v2 `pulldown-cmark` parser, atomic writer, `inspect`/`list`, `PATH_TRAVERSAL` guard | **Implemented** |
-| **M2: Lifecycle Core & Compat Shims** | `init`, `propose`, `accept`, `reject`, `deprecate`, atomic `supersede`, `index`/`toc`, `sync`, `migrate` (removed), `config [get\|set\|list]`, `pyadr`/`git-adr` shims | **Implemented** |
-| **M3: Sandboxed Templates & Audit Engine** | 3-tier `minijinja` loader, 6 built-in archetypes + `schema.yaml` (4 since removed), `ADR001`–`ADR011` engine, `text`/`json`/`sarif`/`github` reporters (`sarif` since removed) | **Implemented** |
+| **M2: Lifecycle Core & Compat Shims** | `init`, `propose`, `accept`, `reject`, `deprecate`, atomic `supersede`, `index`/`toc`, `sync`, `config [get\|set\|list]`, `pyadr`/`git-adr` shims | **Implemented** |
+| **M3: Sandboxed Templates & Audit Engine** | 3-tier `minijinja` loader, 2 built-in archetypes (`default`, `legacy-madr2`) + `schema.yaml`, `ADR001`–`ADR011` engine, `text`/`json`/`github` reporters | **Implemented** |
 | **M4: Scoped Agent Context, Full MCP & Bootstrap** | `adrkeep context` (globs + git diff + token budget + `I6` `do_not_follow`), 12-tool + resources + prompts `adrkeep mcp`, `init --agents`/`--mcp` | **Implemented** |
 | **M5: Wheel Release & Fleet Scorecards** | Cross-platform `maturin` PyPI wheel releases (v0.1.0 published), read-only `release` gates; Criterion SLO benchmarks and `adrkeep fleet-summarize` deferred | **Wheels shipped; rest deferred** |
