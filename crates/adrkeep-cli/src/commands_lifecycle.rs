@@ -450,7 +450,8 @@ pub(crate) fn run_propose(
         }
         let branch = format!("adr/propose-{slug}");
         let git = GitClient::new(ctx.repo_root);
-        if let Err(err) = git.checkout_new_branch(&branch, Some(&ctx.cfg.base_branch)) {
+        let base = git.resolve_base_branch(&ctx.cfg.base_branch, ctx.cfg.base_branch_explicit);
+        if let Err(err) = git.checkout_new_branch(&branch, Some(&base)) {
             return emit_lifecycle_result("propose", ctx.json_mode, Err(LifecycleError::Git(err)));
         }
         prechecked_branch = Some(branch);

@@ -126,6 +126,9 @@ pub struct ResolvedConfig {
     pub scan_code_refs: bool,
     /// Default base branch used by `git-adr` branch workflows (default `"main"`).
     pub base_branch: String,
+    /// `true` when `base_branch` came from a config file, git config or the environment
+    /// rather than the built-in default.
+    pub base_branch_explicit: bool,
 }
 
 impl ResolvedConfig {
@@ -181,6 +184,7 @@ impl ResolvedConfig {
             max_proposed_age_days: 30,
             scan_code_refs: true,
             base_branch: "main".to_string(),
+            base_branch_explicit: false,
         };
 
         // 5. Lowest-tier `.git/config` INI used by `git-adr` (parsed directly so config
@@ -646,6 +650,7 @@ fn apply_toml_section(cfg: &mut ResolvedConfig, sec: TomlAdrSection) -> Result<(
     }
     if let Some(branch) = sec.base_branch {
         cfg.base_branch = branch;
+        cfg.base_branch_explicit = true;
     }
     if let Some(audit) = sec.audit {
         if let Some(id) = audit.enforce_strict_after_id {
@@ -687,6 +692,7 @@ fn apply_legacy_ini(cfg: &mut ResolvedConfig, raw: &str) -> Result<bool, ConfigE
                     }
                     "base-branch" | "base_branch" | "target-branch" => {
                         cfg.base_branch = val;
+                        cfg.base_branch_explicit = true;
                         matched = true;
                     }
                     "id-strategy" | "id_strategy" => {
@@ -719,6 +725,7 @@ fn apply_env(cfg: &mut ResolvedConfig, env: &BTreeMap<String, String>) -> Result
     }
     if let Some(v) = env.get("ADR_BASE_BRANCH").filter(|s| !s.is_empty()) {
         cfg.base_branch = v.clone();
+        cfg.base_branch_explicit = true;
         touched = true;
     }
     if let Some(v) = env.get("ADR_ID_STRATEGY").filter(|s| !s.is_empty()) {
