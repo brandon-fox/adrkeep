@@ -2,7 +2,7 @@ name: Coverage
 
 # Called by ci.yml for Rust changes on PRs that are not drafts and on main:
 # cargo-llvm-cov over the feature tests and the unit tests, uploaded to Codacy and
-# analyzed by SonarCloud (ADR-0017).
+# analyzed by SonarCloud (ADR-0018).
 
 on:
   workflow_call:
