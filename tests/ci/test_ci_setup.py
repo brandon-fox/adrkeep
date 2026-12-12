@@ -125,6 +125,15 @@ class DraftPolicy(unittest.TestCase):
         self.assertIn("steps.sonar-auth.outcome == 'success'", scan["if"])
         self.assertTrue(any("codacy-coverage-reporter-action" in s.get("uses", "") for s in steps(job)))
 
+    def test_python_script_coverage_reaches_sonarcloud(self):
+        # scripts/ is a Sonar source, so its new lines need a coverage report or the gate reads 0%.
+        props = (ROOT / "sonar-project.properties").read_text()
+        self.assertIn("sonar.python.coverage.reportPaths=coverage-python.xml", props)
+        runs = " ".join(s.get("run", "") for s in steps(load("coverage.yml")["jobs"]["coverage"]))
+        self.assertIn("coverage run --source=scripts -m unittest discover tests/ci", runs)
+        self.assertIn("coverage xml -o coverage-python.xml", runs)
+        self.assertIn("coverage==", (ROOT / "tests/ci/requirements.txt").read_text())
+
     def test_fast_jobs_still_run_on_drafts(self):
         rust = load("rust.yml")["jobs"]
         for job in ("specs", "lint", "test"):
