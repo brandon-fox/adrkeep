@@ -2,7 +2,7 @@
 
 **Fast, portable Architecture Decision Record (ADR) CLI and drop-in `pyadr` replacement**, written in safe Rust (`#![forbid(unsafe_code)]`).
 
-`adrkeep` ships as one binary with three entrypoints (`adrkeep`, `pyadr`, `git-adr`) inside a Python wheel with no Python dependencies, so it installs from PyPI or an internal mirror on Python 3.10 and newer. It reads existing `pyadr` repositories as they are and adds `deprecate`, `supersede`, `ADR001`–`ADR011` repository audits, pre-commit hooks, and a `--json` output mode.
+`adrkeep` ships as one binary with three entrypoints (`adrkeep`, `pyadr`, `git-adr`) inside a Python wheel with no Python dependencies, so it installs from PyPI or an internal mirror on Python 3.10 and newer. It reads existing `pyadr` repositories as they are and adds `deprecate`, `supersede`, `ADR001`–`ADR012` repository audits, pre-commit hooks, and a `--json` output mode.
 
 <div class="grid cards" markdown>
 

@@ -413,7 +413,7 @@ pub(crate) fn tools_manifest() -> Value {
             ),
             tool_entry(
                 "adr_audit",
-                "Run full ADR001-ADR011 repository compliance audit.",
+                "Run full ADR001-ADR012 repository compliance audit.",
                 &[],
                 json!({
                     "pre_merge": { "type": "boolean" },

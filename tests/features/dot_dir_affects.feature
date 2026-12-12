@@ -33,5 +33,6 @@ Feature: affects globs may point into dot-directories
       """
       name: ci
       """
-    When I invoke the "adrkeep" entrypoint with args "audit --deny-warnings --format json"
+    When I run "adrkeep index --json"
+    And I invoke the "adrkeep" entrypoint with args "audit --deny-warnings --format json"
     Then the command exits with code 0

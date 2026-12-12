@@ -25,7 +25,7 @@
 ## Execution Modes & Auto-Fix
 
 ```bash
-# Full governance check (ADR001-ADR011, excluding ADR006 draft blocker)
+# Full governance check (ADR001-ADR012, excluding ADR006 draft blocker)
 adrkeep audit
 
 # Pre-merge branch gate (enables ADR006; fails on proposed / XXXX- drafts)

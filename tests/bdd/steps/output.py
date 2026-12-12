@@ -187,7 +187,7 @@ def _(world):
     assert doc["version"] == "2.1.0" and "sarif-2.1.0" in doc.get("$schema", "")
     assert len(doc["runs"]) == 1
     driver = doc["runs"][0]["tool"]["driver"]
-    assert driver["name"] == "adrkeep" and len(driver["rules"]) == 13
+    assert driver["name"] == "adrkeep" and len(driver["rules"]) == 14
     for res in doc["runs"][0]["results"]:
         assert isinstance(res["ruleId"], str)
         assert res["level"] in ("error", "warning", "note")
