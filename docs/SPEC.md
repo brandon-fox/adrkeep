@@ -6,7 +6,7 @@
 * Living Capability Specifications (Normative Behavioral "What"): [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/)
 * Draft 2020-12 JSON Schemas (Normative Wire Contracts): [schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas/)
 * Architecture Decision Records (Normative Architectural "Why"): [docs/adr/index.md](./adr/index.md)
-* Baseline Product & Domain Models: [PRD.md](./PRD.md), [ERD.md](./ERD.md)
+* Product charter and data model: [PRD.md](./PRD.md), [ERD.md](./ERD.md)
 
 ---
 

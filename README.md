@@ -123,8 +123,8 @@ Explore [`CONTRIBUTING.md`](https://github.com/brandon-fox/adrkeep/blob/main/CON
 * **Living Behavioral Specifications (OpenSpec):** [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs)
 * **Draft 2020-12 Wire Schemas:** [schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas)
 * **Architecture Overview & Milestone Status:** [docs/SPEC.md](https://github.com/brandon-fox/adrkeep/blob/main/docs/SPEC.md)
-* **Product Requirements Baseline:** [docs/PRD.md](https://github.com/brandon-fox/adrkeep/blob/main/docs/PRD.md)
-* **Entity-Relationship Domain Model:** [docs/ERD.md](https://github.com/brandon-fox/adrkeep/blob/main/docs/ERD.md)
+* **Product Charter:** [docs/PRD.md](https://github.com/brandon-fox/adrkeep/blob/main/docs/PRD.md)
+* **Data Model (generated from `models.rs`):** [docs/ERD.md](https://github.com/brandon-fox/adrkeep/blob/main/docs/ERD.md)
 * **Dogfood ADRs:** [docs/adr/index.md](https://github.com/brandon-fox/adrkeep/blob/main/docs/adr/index.md)
 
 ## License
