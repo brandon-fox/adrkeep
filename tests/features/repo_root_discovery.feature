@@ -21,3 +21,28 @@ Feature: Repository root discovery
     And I invoke the "adrkeep" entrypoint with args "--repo-root . init --format v2 --json"
     Then the command exits with code 0
     And file "src/m1/docs/adr/0000-record-architecture-decisions.md" exists
+
+  @issue-105
+  Scenario: A package with its own pyproject settings inside a larger repository keeps its root
+    Given an initialized git repository with branch "main"
+    And file "pkg/pyproject.toml" containing:
+      """
+      [tool.adr]
+      records_dir = "decisions"
+      """
+    When I change into directory "pkg/src"
+    And I invoke the "adrkeep" entrypoint with args "propose 'In package' --json"
+    Then the command exits with code 0
+    And file "pkg/decisions/XXXX-in-package.md" exists
+
+  @issue-105
+  Scenario: A nested .adr.toml between the subfolder and the git root wins
+    Given an initialized git repository with branch "main"
+    And file "svc/.adr.toml" containing:
+      """
+      records_dir = "adr"
+      """
+    When I change into directory "svc/deep/er"
+    And I invoke the "adrkeep" entrypoint with args "propose 'In service' --json"
+    Then the command exits with code 0
+    And file "svc/adr/XXXX-in-service.md" exists

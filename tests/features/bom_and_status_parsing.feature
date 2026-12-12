@@ -121,3 +121,32 @@ Feature: BOM files and MADR 3/4 statuses parse
     Then the command exits with code 0
     And ADR "0001" has status "accepted" and format_version "v2_frontmatter"
     And ADR "0002" has status "superseded" and frontmatter "superseded_by" equal to "0003"
+
+  @issue-147
+  Scenario: A capitalized v2 status stays writable by lifecycle commands
+    Given an initialized v2 repository
+    And file "docs/adr/0001-old-way.md" containing:
+      """
+      ---
+      status: Accepted
+      date: 2026-01-01
+      ---
+
+      # Old way
+
+      ## Context
+
+      C.
+
+      ## Decision
+
+      D.
+
+      ## Consequences
+
+      E.
+      """
+    And an accepted ADR "0002" titled "New way"
+    When I run "adrkeep supersede 0001 0002 --json"
+    Then the command exits with code 0
+    And ADR "0001" has status "superseded" and frontmatter "superseded_by" equal to "0002"

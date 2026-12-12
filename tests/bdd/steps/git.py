@@ -94,6 +94,12 @@ def _(world, rel):
     assert rel in staged, staged
 
 
+@then("git has nothing staged")
+def _(world):
+    staged = world.git("diff", "--cached", "--name-only")
+    assert staged == "", staged
+
+
 @given(P("I run git {args:q}"))
 @when(P("I run git {args:q}"))
 def _(world, args):

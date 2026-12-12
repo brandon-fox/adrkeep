@@ -131,11 +131,12 @@ impl GitClient {
         Ok(())
     }
 
-    /// Picks the base for a new ADR branch: `configured` when that ref exists; otherwise, only
-    /// when `configured` is the unset default `main`, the remote default branch
-    /// (`origin/HEAD`), then the current branch, so `master`-only repos work without config.
-    pub fn resolve_base_branch(&self, configured: &str) -> String {
-        if configured != "main" || self.rev_exists(configured) {
+    /// Picks the base for a new ADR branch. An `explicit` (configured) base is always used as
+    /// given. The built-in default `configured` is used when that ref exists; otherwise the
+    /// remote default branch (`origin/HEAD`, when its target exists), then the current
+    /// branch, so `master`-only repos work without config.
+    pub fn resolve_base_branch(&self, configured: &str, explicit: bool) -> String {
+        if explicit || self.rev_exists(configured) {
             return configured.to_string();
         }
         self.run_args([
@@ -145,7 +146,7 @@ impl GitClient {
             "refs/remotes/origin/HEAD",
         ])
         .ok()
-        .filter(|r| !r.is_empty())
+        .filter(|r| !r.is_empty() && self.rev_exists(r))
         .or_else(|| {
             self.current_branch()
                 .ok()
@@ -225,6 +226,9 @@ impl GitClient {
             "--literal-pathspecs".into(),
             "diff".into(),
             "--cached".into(),
+            // Without this a staged rename lists only its new name, and the deletion of the
+            // old name would stay staged instead of being committed.
+            "--no-renames".into(),
             "--name-only".into(),
             "-z".into(),
             "--".into(),
@@ -435,6 +439,51 @@ mod tests {
     use super::*;
     use std::fs;
     use tempfile::TempDir;
+
+    fn repo_on(branch: &str) -> (TempDir, GitClient) {
+        let dir = TempDir::new().expect("tmp");
+        let git = GitClient::new(dir.path());
+        git.init(branch).expect("init");
+        for args in [
+            ["config", "user.email", "t@example.invalid"],
+            ["config", "user.name", "t"],
+            ["config", "commit.gpgsign", "false"],
+        ] {
+            git.run_args(args).expect("config");
+        }
+        git.run_args(["commit", "--allow-empty", "-m", "init"])
+            .expect("commit");
+        (dir, git)
+    }
+
+    #[test]
+    fn resolve_base_branch_falls_back_only_for_the_default() {
+        let (_dir, git) = repo_on("master");
+        assert_eq!(git.resolve_base_branch("main", false), "master");
+        assert_eq!(git.resolve_base_branch("main", true), "main");
+        assert_eq!(git.resolve_base_branch("master", false), "master");
+    }
+
+    #[test]
+    fn resolve_base_branch_skips_a_dangling_origin_head() {
+        let (_dir, git) = repo_on("trunk");
+        git.run_args([
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/gone",
+        ])
+        .expect("dangling origin/HEAD");
+        assert_eq!(git.resolve_base_branch("main", false), "trunk");
+        git.run_args(["update-ref", "refs/remotes/origin/dev", "HEAD"])
+            .expect("origin/dev");
+        git.run_args([
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/dev",
+        ])
+        .expect("origin/HEAD");
+        assert_eq!(git.resolve_base_branch("main", false), "origin/dev");
+    }
 
     #[test]
     fn validate_git_ref_rejects_option_injection_and_traversal() {

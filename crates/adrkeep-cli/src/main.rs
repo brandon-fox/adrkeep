@@ -684,13 +684,19 @@ fn run_list(
 fn discover_repo_root() -> PathBuf {
     let cwd = PathBuf::from(".");
     let canonical = cwd.canonicalize().unwrap_or(cwd);
-    if canonical.join(".adr.toml").is_file() || canonical.join(".adr").is_file() {
-        return canonical;
-    }
-    GitClient::new(&canonical)
+    let Some(top) = GitClient::new(&canonical)
         .show_toplevel()
         .and_then(|top| top.canonicalize().ok())
-        .unwrap_or(canonical)
+    else {
+        return canonical;
+    };
+    // The nearest directory between the working directory and the git top level that holds
+    // its own ADR settings wins, so a package inside a monorepo keeps its own records.
+    canonical
+        .ancestors()
+        .take_while(|dir| dir.starts_with(&top))
+        .find(|dir| adrkeep_core::config::has_local_settings(dir))
+        .map_or(top, Path::to_path_buf)
 }
 
 fn main() -> ExitCode {
