@@ -24,6 +24,7 @@ from pathlib import Path
 
 WINDOW = 20  # runs per window; the baseline is the window before the latest one
 GATE = "CI gate"
+KINDS = ("full", "draft", "slim")
 
 
 def ts(value):
@@ -37,7 +38,9 @@ def measure(run, jobs):
         return None
     first = min(ts(j["started_at"]) for j in timed)
     last = max(ts(j["completed_at"]) for j in timed)
-    created = ts(run["run_started_at"] or run["created_at"])
+    # The wait starts when GitHub creates the run. A re-run restarts the clock, so count from its own start.
+    rerun = run.get("run_attempt", 1) > 1
+    created = ts((run.get("run_started_at") if rerun else None) or run["created_at"])
     # The gate waits for everything, so the slowest real job is the critical path.
     path = [j for j in timed if j["name"] != GATE]
     slowest = max(path or timed, key=lambda j: ts(j["completed_at"]))
@@ -48,10 +51,17 @@ def measure(run, jobs):
         "event": run["event"],
         "queue": max((first - created).total_seconds(), 0.0),
         "run": (last - first).total_seconds(),
-        # Path-filtered PRs run fewer jobs; only like with like is comparable.
-        "kind": "full" if "windows" in names else "slim",
+        # Different job sets are different work; only like with like is comparable.
+        "kind": kind(names),
         "critical": slowest["name"],
     }
+
+
+def kind(names):
+    """full = all three OSes, draft = Rust lint and Linux tests only, slim = docs and metadata PRs."""
+    if "windows" in names:
+        return "full"
+    return "draft" if "clippy" in names else "slim"
 
 
 def median(values):
@@ -86,22 +96,22 @@ def summary(measured):
         "| Run kind | Runs | Median run (latest) | Median run (before) | Change | Median queue (latest) |",
         "|---|---|---|---|---|---|",
     ]
-    for kind in ("full", "slim"):
-        runs = [m for m in measured if m["kind"] == kind]
+    for name in KINDS:
+        runs = [m for m in measured if m["kind"] == name]
         latest, before = runs[:WINDOW], runs[WINDOW : 2 * WINDOW]
         recent = median([m["run"] for m in latest])
         base = median([m["run"] for m in before])
         queue = median([m["queue"] for m in latest])
         out.append(
-            f"| {kind} | {len(runs)} | {seconds(recent)} | {seconds(base)} | {trend(recent, base)} | {seconds(queue)} |"
+            f"| {name} | {len(runs)} | {seconds(recent)} | {seconds(base)} | {trend(recent, base)} | {seconds(queue)} |"
         )
-    out += ["", "### Median run time by week", "", "| Week | full | slim |", "|---|---|---|"]
+    out += ["", "### Median run time by week", "", "| Week | " + " | ".join(KINDS) + " |", "|---|---|---|---|"]
     for week in sorted({m["week"] for m in measured}, reverse=True)[:8]:
         cells = []
-        for kind in ("full", "slim"):
-            values = [m["run"] for m in measured if m["week"] == week and m["kind"] == kind]
+        for name in KINDS:
+            values = [m["run"] for m in measured if m["week"] == week and m["kind"] == name]
             cells.append(seconds(median(values)))
-        out.append(f"| {week} | {cells[0]} | {cells[1]} |")
+        out.append(f"| {week} | " + " | ".join(cells) + " |")
     counts = {}
     for m in measured[:WINDOW]:
         counts[m["critical"]] = counts.get(m["critical"], 0) + 1

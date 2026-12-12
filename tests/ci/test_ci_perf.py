@@ -40,9 +40,19 @@ class Measure(unittest.TestCase):
     def test_critical_path_ignores_the_gate(self):
         self.assertEqual(ci_perf.measure(run(1), FULL)["critical"], "Rust / Tests (windows-latest)")
 
-    def test_runs_with_and_without_windows_are_different_kinds(self):
+    def test_queue_counts_from_run_creation_not_run_start(self):
+        late = {**run(1), "run_started_at": "2026-10-01T10:00:30Z"}
+        self.assertEqual(ci_perf.measure(late, FULL)["queue"], 90.0)
+
+    def test_a_rerun_counts_from_its_own_start(self):
+        rerun = {**run(1), "run_attempt": 2, "run_started_at": "2026-10-01T10:01:00Z"}
+        self.assertEqual(ci_perf.measure(rerun, FULL)["queue"], 30.0)
+
+    def test_different_job_sets_are_different_kinds(self):
+        draft = [job("Rust / Format, clippy, rustdoc", "00:10", "00:40"), job("CI gate", "00:40", "00:50")]
         self.assertEqual(ci_perf.measure(run(1), FULL)["kind"], "full")
-        self.assertEqual(ci_perf.measure(run(2), SLIM)["kind"], "slim")
+        self.assertEqual(ci_perf.measure(run(2), draft)["kind"], "draft")
+        self.assertEqual(ci_perf.measure(run(3), SLIM)["kind"], "slim")
 
     def test_skipped_jobs_do_not_stretch_the_run(self):
         jobs = SLIM + [job("Wheel", "00:00", "09:00", conclusion="skipped")]
