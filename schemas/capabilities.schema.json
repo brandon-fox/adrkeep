@@ -45,11 +45,16 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "status", "summary"],
+        "required": ["name", "status", "tier", "summary"],
         "additionalProperties": false,
         "properties": {
           "name": { "type": "string" },
           "status": { "type": "string", "enum": ["ready", "planned"] },
+          "tier": {
+            "type": "string",
+            "enum": ["supported", "experimental", "deferred"],
+            "description": "ADR-0008 support tier; only supported commands are covered by semver."
+          },
           "milestone": { "type": "string" },
           "summary": { "type": "string" }
         }

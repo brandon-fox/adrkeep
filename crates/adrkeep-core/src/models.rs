@@ -397,11 +397,32 @@ pub enum CommandStatus {
     Planned,
 }
 
+/// ADR-0008 support tier: what the semver contract covers.
+///
+/// This enum, with [`builtin_command_catalog`] and [`builtin_surface_tiers`], is the
+/// single owner of the tier lists; `README.md` and `docs/index.md` are generated from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SupportTier {
+    /// Covered by semver (ADR-0008, ADR-0019).
+    Supported,
+    /// Shipped but may change in any release.
+    Experimental,
+    /// Present in the code, not supported.
+    Deferred,
+}
+
+impl SupportTier {
+    /// All tiers in documentation order.
+    pub const ALL: [Self; 3] = [Self::Supported, Self::Experimental, Self::Deferred];
+}
+
 /// Single subcommand descriptor in [`CapabilitiesReport`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommandDescriptor {
     pub name: String,
     pub status: CommandStatus,
+    pub tier: SupportTier,
     pub milestone: String,
     pub summary: String,
 }
@@ -445,120 +466,142 @@ pub struct CapabilitiesReport {
     pub resolved_config: ResolvedConfigSummary,
 }
 
-const READY_COMMANDS: &[(&str, &str, &str)] = &[
+const READY_COMMANDS: &[(&str, &str, SupportTier, &str)] = &[
     (
         "capabilities",
         "M0",
+        SupportTier::Experimental,
         "Emit self-describing CLI capabilities, rules, and resolved repository config",
     ),
     (
         "schema",
         "M0",
+        SupportTier::Experimental,
         "Serve embedded Draft 2020-12 JSON Schemas offline",
     ),
     (
         "config",
         "M0",
+        SupportTier::Supported,
         "Inspect or mutate repository configuration and source tier",
     ),
     (
         "mcp",
         "M0",
+        SupportTier::Experimental,
         "Run zero-extra-dependency JSON-RPC 2.0 MCP server over stdio",
     ),
     (
         "inspect",
         "M1",
+        SupportTier::Supported,
         "Parse and inspect a Format v1 or Format v2 ADR record by ID, path, or slug",
     ),
     (
         "list",
         "M1",
+        SupportTier::Supported,
         "Discover and parse ADR records in the configured records directory",
     ),
     (
         "init",
         "M2",
+        SupportTier::Supported,
         "Initialize ADR repository directory, templates, and initial index",
     ),
     (
         "propose",
         "M2",
+        SupportTier::Supported,
         "Create a new ADR draft (XXXX-slug.md or sequential NNNN-slug.md)",
     ),
     (
         "accept",
         "M2",
+        SupportTier::Supported,
         "Accept a proposed ADR and assign its sequential numeric ID",
     ),
     (
         "reject",
         "M2",
+        SupportTier::Supported,
         "Reject a proposed ADR and assign its sequential numeric ID",
     ),
     (
         "deprecate",
         "M2",
+        SupportTier::Supported,
         "Mark an accepted ADR as deprecated with date and reason",
     ),
     (
         "supersede",
         "M2",
+        SupportTier::Supported,
         "Atomically supersede an accepted ADR with bidirectional DAG validation",
     ),
     (
         "index",
         "M2",
+        SupportTier::Supported,
         "Regenerate index.md across all statuses with optional Mermaid lineage",
     ),
     (
         "sync",
         "M2",
+        SupportTier::Supported,
         "Synchronize ADR filenames with their # Title heading slug",
     ),
     (
         "migrate",
         "M2",
+        SupportTier::Deferred,
         "Convert legacy Format v1 MADR 2.1.2 ADRs to Format v2 YAML frontmatter",
     ),
     (
         "commit",
         "M2",
+        SupportTier::Supported,
         "Stage and commit ADR changes with standardized git-adr messages",
     ),
     (
         "helper",
         "M2",
+        SupportTier::Supported,
         "Run pyadr/git-adr utility helpers (title-slug, title-lowercase, sync-filename)",
     ),
     (
         "pre-merge-checks",
         "M2",
+        SupportTier::Supported,
         "Run git-adr baseline pre-merge checks including ADR006 draft gate",
     ),
     (
         "templates",
         "M3",
+        SupportTier::Experimental,
         "List and inspect 3-tier sandboxed ADR archetypes and schemas",
     ),
     (
         "audit",
         "M3",
+        SupportTier::Supported,
         "Run parallel ADR001-ADR011 governance and schema audits (text/json/sarif/github)",
     ),
     (
         "context",
         "M4",
+        SupportTier::Experimental,
         "Return token-budgeted active ADRs and do_not_follow guardrails for paths/diff",
     ),
     (
         "release",
         "M5",
+        SupportTier::Experimental,
         "Evaluate read-only REL001-REL010 release readiness gates and Conventional Commit bump status (release-please owns the release)",
     ),
 ];
 
-const PLANNED_COMMANDS: &[(&str, &str, &str)] = &[];
+const PLANNED_COMMANDS: &[(&str, &str, SupportTier, &str)] = &[];
 
 const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
     (
@@ -629,11 +672,15 @@ const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
     ),
 ];
 
-fn map_commands(rows: &[(&str, &str, &str)], status: CommandStatus) -> Vec<CommandDescriptor> {
+fn map_commands(
+    rows: &[(&str, &str, SupportTier, &str)],
+    status: CommandStatus,
+) -> Vec<CommandDescriptor> {
     rows.iter()
-        .map(|(name, milestone, summary)| CommandDescriptor {
+        .map(|(name, milestone, tier, summary)| CommandDescriptor {
             name: (*name).to_string(),
             status,
+            tier: *tier,
             milestone: (*milestone).to_string(),
             summary: (*summary).to_string(),
         })
@@ -645,6 +692,30 @@ pub fn builtin_command_catalog() -> Vec<CommandDescriptor> {
     let mut all = map_commands(READY_COMMANDS, CommandStatus::Ready);
     all.extend(map_commands(PLANNED_COMMANDS, CommandStatus::Planned));
     all
+}
+
+/// Non-command surfaces (flags, personas, archetypes, formats) and their ADR-0008 tier.
+const SURFACE_TIERS: &[(&str, SupportTier)] = &[
+    ("the `pyadr` and `git-adr` personas", SupportTier::Supported),
+    (
+        "the `default` and `legacy-madr2` archetypes",
+        SupportTier::Supported,
+    ),
+    ("the `--json` envelope", SupportTier::Supported),
+    ("the pre-commit hooks", SupportTier::Supported),
+    ("`init --agents`", SupportTier::Experimental),
+    ("SARIF output", SupportTier::Deferred),
+    ("fleet aggregation", SupportTier::Deferred),
+    (
+        "the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`)",
+        SupportTier::Deferred,
+    ),
+    ("org template packs", SupportTier::Deferred),
+];
+
+/// Returns the ADR-0008 tier of each non-command surface, in documentation order.
+pub fn builtin_surface_tiers() -> Vec<(&'static str, SupportTier)> {
+    SURFACE_TIERS.to_vec()
 }
 
 /// Returns metadata for all eleven built-in governance rules (`ADR001`–`ADR011`).

@@ -20,6 +20,15 @@ Feature: Milestone M0 agent-native discovery, config resolution, and multi-call 
     And JSON path "data.resolved_config.records_dir" equals string "docs/adr"
     And JSON path "data.resolved_config.config_source" equals string "toml"
 
+  Scenario: Capabilities expose the tier of every command
+    Given an isolated repository directory
+    When I invoke the "adrkeep" entrypoint with args "capabilities --json"
+    Then the command exits with code 0
+    And every entry in JSON array "data.commands" has key "tier"
+    And the entry named "migrate" in JSON array "data.commands" has "tier" equal to "deferred"
+    And the entry named "mcp" in JSON array "data.commands" has "tier" equal to "experimental"
+    And the entry named "accept" in JSON array "data.commands" has "tier" equal to "supported"
+
   Scenario: Legacy pyadr .adr INI configuration resolves cleanly via adrkeep config
     Given an isolated repository directory with file ".adr" containing:
       """
