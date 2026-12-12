@@ -1,5 +1,7 @@
 """Git fixtures and checks. Each repo gets a local identity and unsigned commits."""
 
+import shlex
+
 from pytest_bdd import given, parsers, then, when
 from support import TYPES
 
@@ -96,3 +98,9 @@ def _(world, rel):
 def _(world):
     staged = world.git("diff", "--cached", "--name-only")
     assert staged == "", staged
+
+
+@given(P("I run git {args:q}"))
+@when(P("I run git {args:q}"))
+def _(world, args):
+    world.git(*shlex.split(args))
