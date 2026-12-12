@@ -66,7 +66,8 @@ fn flow_depth(yaml: &str) -> usize {
     let mut after_blank = true;
     let mut chars = yaml.chars().peekable();
     while let Some(c) = chars.next() {
-        let blank_before = std::mem::replace(&mut after_blank, matches!(c, ' ' | '\t' | '\r' | '\n'));
+        let blank_before =
+            std::mem::replace(&mut after_blank, matches!(c, ' ' | '\t' | '\r' | '\n'));
         let token_start = prev.is_none_or(|p| matches!(p, '[' | '{' | ',' | ':' | '-' | '?'));
         match c {
             '\n' => {
