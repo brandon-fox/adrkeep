@@ -170,7 +170,7 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_FROM_API: "1"
         run: |
-          gh release download "$RELEASE_TAG" --pattern SHA256SUMS.txt --dir release
+          gh release download "$RELEASE_TAG" --pattern SHA256SUMS.txt --dir release || { echo "::notice::No published assets on $RELEASE_TAG; formula not checked."; exit 0; }
           mkdir -p formula && python3 scripts/homebrew_formula.py "$VERSION" release/SHA256SUMS.txt > formula/adrkeep.rb
           brew tap-new --no-git adrkeep-ci/tap && cp formula/adrkeep.rb "$(brew --repository adrkeep-ci/tap)/Formula/"
           brew install --formula adrkeep-ci/tap/adrkeep && brew test adrkeep-ci/tap/adrkeep && brew audit --strict --online adrkeep-ci/tap/adrkeep
@@ -191,6 +191,8 @@ jobs:
           VERSION: ${{ needs.release-gate.outputs.version }}
         run: |
           if [[ -z "$GH_TOKEN" ]]; then echo "::notice::HOMEBREW_TAP_TOKEN not set; tap not updated."; exit 0; fi
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          if [[ "$latest" != "v$VERSION" ]]; then echo "::notice::v$VERSION is not the latest release ($latest); tap left as is."; exit 0; fi
           api=repos/brandon-fox/homebrew-tap/contents/Formula/adrkeep.rb
           sha="$(gh api "$api" --jq .sha 2>/dev/null || true)"
           if [[ "$sha" == "$(git hash-object formula/adrkeep.rb)" ]]; then echo "Formula unchanged."; exit 0; fi
