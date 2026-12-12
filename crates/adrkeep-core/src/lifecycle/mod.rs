@@ -217,11 +217,32 @@ pub(crate) fn rel_path(repo_root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
+/// Re-checks, right before a write, that `path`'s parent still resolves inside the repository,
+/// so a `records_dir` swapped for an outside symlink after config validation is refused.
+pub(crate) fn ensure_inside_repo(repo_root: &Path, path: &Path) -> Result<(), LifecycleError> {
+    let parent = path.parent().unwrap_or(repo_root);
+    let io = |source| LifecycleError::Io {
+        path: parent.display().to_string(),
+        source,
+    };
+    let canon_parent = parent.canonicalize().map_err(io)?;
+    let canon_root = repo_root.canonicalize().map_err(io)?;
+    if canon_parent.starts_with(&canon_root) {
+        Ok(())
+    } else {
+        Err(LifecycleError::Parse(ParseError::PathTraversal {
+            query: path.display().to_string(),
+            records_dir: canon_root.display().to_string(),
+        }))
+    }
+}
+
 pub(crate) fn atomic_write_rel(
     repo_root: &Path,
     path: &Path,
     content: &str,
 ) -> Result<String, LifecycleError> {
+    ensure_inside_repo(repo_root, path)?;
     atomic_write_str(path, content).map_err(|source| LifecycleError::Io {
         path: path.display().to_string(),
         source,
@@ -247,6 +268,7 @@ fn create_new_rel(
     like: Option<&Path>,
     content: &str,
 ) -> Result<String, LifecycleError> {
+    ensure_inside_repo(repo_root, path)?;
     atomic_create_str_like(path, like, content).map_err(|source| {
         if source.kind() == std::io::ErrorKind::AlreadyExists {
             LifecycleError::AlreadyExists {
@@ -926,6 +948,8 @@ pub fn supersede_adr(
     let new_updated = apply_patch(&new_raw, new_rec.format_version, &new_patch)?;
 
     // Stage both temp files in `records_dir` before persisting either target.
+    ensure_inside_repo(repo_root, &old_path)?;
+    ensure_inside_repo(repo_root, &new_dest_path)?;
     let old_tmp =
         stage_temp_file(&old_path, &old_updated).map_err(|source| LifecycleError::Io {
             path: old_path.display().to_string(),
@@ -1126,10 +1150,11 @@ pub fn sync_filenames_for(
         .iter()
         .map(|(src, dest)| Ok((src, dest, read_str(src)?)))
         .collect::<Result<Vec<_>, LifecycleError>>()?;
-    // Stage every output (read-only and permission checks included) before
+    // Stage every output (containment, read-only and permission checks included) before
     // persisting any, so a failure part-way leaves every source file unchanged.
     let mut temps = Vec::with_capacity(staged.len());
     for (src, dest, content) in &staged {
+        ensure_inside_repo(repo_root, dest)?;
         let tmp = stage_temp_file_like(dest, Some(src), content).map_err(|source| {
             LifecycleError::Io {
                 path: dest.display().to_string(),
@@ -1678,5 +1703,20 @@ mod tests {
         assert!(validate_single_line("reason", "bye\n* Status: accepted").is_err());
         assert!(validate_text("body", "a\r\nb\tc\n", true).is_ok());
         assert!(validate_text("body", "safe\rspoof", true).is_err());
+    }
+
+    // Issue #85: a records_dir swapped for an outside symlink after config load is refused
+    // at write time.
+    #[cfg(unix)]
+    #[test]
+    fn writes_recheck_containment_after_a_symlink_swap() {
+        let dir = TempDir::new().expect("tempdir");
+        let outside = TempDir::new().expect("outside");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("docs")).expect("swap");
+        let err = propose_adr(dir.path(), &cfg, "Escape", &DraftInput::default(), None)
+            .expect_err("outside write");
+        assert_eq!(err.exit_code(), 2);
+        assert!(!outside.path().join("adr/XXXX-escape.md").exists());
     }
 }
