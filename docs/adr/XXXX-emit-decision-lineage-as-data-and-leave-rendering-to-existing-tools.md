@@ -5,9 +5,8 @@ archetype: default
 owners:
 - '@brandon-fox'
 affects:
-- crates/adrkeep-core/src/lineage.rs
 - crates/adrkeep-core/src/lifecycle/index.rs
-- schemas/graph.schema.json
+- crates/adrkeep-core/src/context.rs
 ---
 
 # Emit decision lineage as data and leave rendering to existing tools
