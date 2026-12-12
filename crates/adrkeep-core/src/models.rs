@@ -216,7 +216,7 @@ pub struct AdrRecord {
     pub content_sha256: String,
 }
 
-/// Diagnostic and audit severity levels mapped to SARIF and GitHub annotations.
+/// Diagnostic and audit severity levels mapped to GitHub annotations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AuditSeverity {
@@ -427,7 +427,7 @@ pub struct CommandDescriptor {
     pub summary: String,
 }
 
-/// Audit rule metadata exposed in `adr capabilities` and SARIF `driver.rules`.
+/// Audit rule metadata exposed in `adr capabilities`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuleCatalogEntry {
     pub rule_id: String,
@@ -552,12 +552,6 @@ const READY_COMMANDS: &[(&str, &str, SupportTier, &str)] = &[
         "Synchronize ADR filenames with their # Title heading slug",
     ),
     (
-        "migrate",
-        "M2",
-        SupportTier::Deferred,
-        "Convert legacy Format v1 MADR 2.1.2 ADRs to Format v2 YAML frontmatter",
-    ),
-    (
         "commit",
         "M2",
         SupportTier::Supported,
@@ -585,7 +579,7 @@ const READY_COMMANDS: &[(&str, &str, SupportTier, &str)] = &[
         "audit",
         "M3",
         SupportTier::Supported,
-        "Run parallel ADR001-ADR011 governance and schema audits (text/json/sarif/github)",
+        "Run parallel ADR001-ADR011 governance and schema audits (text/json/github)",
     ),
     (
         "context",
@@ -694,6 +688,9 @@ pub fn builtin_command_catalog() -> Vec<CommandDescriptor> {
     all
 }
 
+/// `adrkeep audit --format` values, in documentation order.
+pub const AUDIT_FORMATS: &[&str] = &["text", "json", "github"];
+
 /// Non-command surfaces (flags, personas, archetypes, formats) and their ADR-0008 tier.
 const SURFACE_TIERS: &[(&str, SupportTier)] = &[
     ("the `pyadr` and `git-adr` personas", SupportTier::Supported),
@@ -704,12 +701,6 @@ const SURFACE_TIERS: &[(&str, SupportTier)] = &[
     ("the `--json` envelope", SupportTier::Supported),
     ("the pre-commit hooks", SupportTier::Supported),
     ("`init --agents`", SupportTier::Experimental),
-    ("SARIF output", SupportTier::Deferred),
-    ("fleet aggregation", SupportTier::Deferred),
-    (
-        "the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`)",
-        SupportTier::Deferred,
-    ),
     ("org template packs", SupportTier::Deferred),
 ];
 

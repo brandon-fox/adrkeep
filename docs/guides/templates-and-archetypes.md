@@ -19,7 +19,7 @@ adrkeep templates show default
 ```
 
 !!! note "Deferred past v0.1"
-    The binary also contains the `security-waiver`, `data-contract`, `vendor-eval`, and `rfc-lite` archetypes, organization template packs (`template_pack_dir`), and `adrkeep templates list` shows them. They are frozen and outside the v0.1 contract per [ADR-0008](../adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md), so they are not documented here.
+    Organization template packs (`template_pack_dir`) are in the binary but outside the v0.1 contract per [ADR-0008](../adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md), so they are not documented here. The `security-waiver`, `data-contract`, `vendor-eval` and `rfc-lite` archetypes were removed; a repository whose ADRs use one can copy its `template.md.j2` and `schema.yaml` from the [`pre-deferred-removal`](https://github.com/brandon-fox/adrkeep/tree/pre-deferred-removal/crates/adrkeep-core/src/templates/builtins.rs) tag into `docs/adr/.templates/<name>/`, as this repository does for `vendor-eval`.
 
 ---
 

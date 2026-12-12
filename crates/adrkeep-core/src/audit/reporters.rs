@@ -1,19 +1,9 @@
-//! Output formatters for [`AuditReport`]: human text, GitHub Actions workflow
-//! annotations (`::error` / `::warning`), and SARIF v2.1.0 JSON documents.
+//! Output formatters for [`AuditReport`]: human text and GitHub Actions workflow
+//! annotations (`::error` / `::warning`).
 
 use std::fmt::Write as _;
 
-use serde_json::{json, Value};
-
-use crate::models::{builtin_rule_catalog, AuditFinding, AuditReport, AuditSeverity};
-
-fn level_sarif(sev: AuditSeverity) -> &'static str {
-    match sev {
-        AuditSeverity::Error => "error",
-        AuditSeverity::Warning => "warning",
-        AuditSeverity::Info => "note",
-    }
-}
+use crate::models::{AuditFinding, AuditReport, AuditSeverity};
 
 fn level_github(sev: AuditSeverity) -> &'static str {
     match sev {
@@ -83,61 +73,4 @@ pub fn render_audit_github(report: &AuditReport) -> String {
         ));
     }
     lines.join("\n")
-}
-
-/// Serializes active findings into a SARIF v2.1.0 report for GitHub Code Scanning.
-pub fn render_audit_sarif(report: &AuditReport) -> Value {
-    let rules: Vec<Value> = builtin_rule_catalog()
-        .into_iter()
-        .map(|r| {
-            json!({
-                "id": r.rule_id,
-                "name": r.name,
-                "shortDescription": { "text": r.name },
-                "fullDescription": { "text": r.description },
-                "defaultConfiguration": {
-                    "level": level_sarif(r.default_severity)
-                }
-            })
-        })
-        .collect();
-
-    let results: Vec<Value> = report
-        .findings
-        .iter()
-        .filter(|f| !f.is_grandfathered)
-        .map(|f| {
-            json!({
-                "ruleId": f.rule_id,
-                "level": level_sarif(f.severity),
-                "message": {
-                    "text": format!("{} Hint: {}", f.message, f.remediation_hint)
-                },
-                "locations": [{
-                    "physicalLocation": {
-                        "artifactLocation": { "uri": f.file_path },
-                        "region": {
-                            "startLine": f.line_start.max(1),
-                            "endLine": f.line_end.max(1)
-                        }
-                    }
-                }]
-            })
-        })
-        .collect();
-
-    json!({
-        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-        "version": "2.1.0",
-        "runs": [{
-            "tool": {
-                "driver": {
-                    "name": "adrkeep",
-                    "version": env!("CARGO_PKG_VERSION"),
-                    "rules": rules
-                }
-            },
-            "results": results
-        }]
-    })
 }

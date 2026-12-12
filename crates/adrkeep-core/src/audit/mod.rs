@@ -166,7 +166,7 @@ pub fn run_audit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audit::reporters::{render_audit_github, render_audit_sarif};
+    use crate::audit::reporters::render_audit_github;
     use std::collections::BTreeMap;
     use tempfile::TempDir;
 
@@ -228,9 +228,22 @@ mod tests {
         .expect("write 0002");
         fs::write(
             adr_dir.join("0003-expired-waiver.md"),
-            "---\nstatus: accepted\ndate: 2025-01-01\narchetype: security-waiver\nreview_after: 2025-03-01\nowners:\n  - \"@sec\"\n---\n\n# Expired Waiver\n\n## Context\n\nC.\n\n## Decision\n\nD.\n\n## Consequences\n\nQ.\n",
+            "---\nstatus: accepted\ndate: 2025-01-01\narchetype: waiver\nreview_after: 2025-03-01\nowners:\n  - \"@sec\"\n---\n\n# Expired Waiver\n\n## Context\n\nC.\n\n## Decision\n\nD.\n\n## Consequences\n\nQ.\n",
         )
         .expect("write 0003");
+        // A repo-local archetype with a TTL bound (built-in waivers were removed, #71).
+        let waiver = adr_dir.join(".templates/waiver");
+        fs::create_dir_all(&waiver).expect("mkdir waiver");
+        fs::write(
+            waiver.join("template.md.j2"),
+            "---\nstatus: {{ status }}\ndate: {{ date }}\n---\n\n# {{ title }}\n",
+        )
+        .expect("write waiver template");
+        fs::write(
+            waiver.join("schema.yaml"),
+            "max_ttl_days: 30\nrequired_frontmatter:\n  - key: review_after\n    field_type: date\n",
+        )
+        .expect("write waiver schema");
         fs::write(
             dir.path().join("src/app.rs"),
             "// Per ADR-0001 keep local LRU\npub fn run() {}\n",
@@ -252,16 +265,6 @@ mod tests {
         for expected in ["ADR004", "ADR008", "ADR010", "ADR011"] {
             assert!(rules.contains(&expected), "missing {expected} in {rules:?}");
         }
-
-        let sarif = render_audit_sarif(&report);
-        assert_eq!(sarif["version"], "2.1.0");
-        assert_eq!(
-            sarif["runs"][0]["tool"]["driver"]["rules"]
-                .as_array()
-                .unwrap()
-                .len(),
-            11
-        );
 
         let gh = render_audit_github(&report);
         assert!(gh.contains("::error"));

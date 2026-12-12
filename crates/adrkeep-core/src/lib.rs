@@ -38,7 +38,7 @@
 //! - **I3 — Monotonic Terminal States:** `rejected`, `deprecated`, and `superseded` are terminal
 //!   sink states; lifecycle commands reject transitions out of them.
 //! - **I4 — Format-Preserving Updates:** Format v1 (`MADR 2.1.2`) edits patch bullet metadata
-//!   in-place without rewriting prose or converting to Format v2 unless `adr migrate` is invoked.
+//!   in-place without rewriting prose or converting the record to Format v2.
 //! - **I5 — Bounded Waiver TTL:** Archetypes declaring `max_ttl_days` require `review_after`
 //!   within `(date, date + max_ttl_days]`.
 //! - **I6 — Negative-Constraint Completeness:** Scoped agent context separates active

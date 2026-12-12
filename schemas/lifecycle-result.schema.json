@@ -22,7 +22,6 @@
         "supersede",
         "index",
         "sync",
-        "migrate",
         "commit",
         "helper"
       ]

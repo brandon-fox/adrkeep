@@ -1,5 +1,5 @@
 //! ADR lifecycle state machine (`init`, `propose`, `accept`, `reject`,
-//! `deprecate`, `supersede`, `index`, `sync`, `migrate`).
+//! `deprecate`, `supersede`, `index`, `sync`).
 //!
 //! Enforces **Invariants I1–I4**:
 //! - `I1`: `XXXX-<slug>.md` drafts hold `numeric_id = None` and promote atomically to unique 4-digit IDs.
@@ -25,9 +25,7 @@ use crate::models::{
     LifecycleReport,
 };
 use crate::parser::lines::parse_filename_identity;
-use crate::parser::writer::{
-    apply_patch, atomic_write_str, migrate_v1_to_v2, stage_temp_file, MutationPatch,
-};
+use crate::parser::writer::{apply_patch, atomic_write_str, stage_temp_file, MutationPatch};
 use crate::parser::{discover_adr_files, parse_adr_file, resolve_adr_target, ParseError};
 use crate::slug::slugify;
 use crate::templates::{render_archetype, resolve_archetype, TemplateError, TemplateRenderContext};
@@ -1029,101 +1027,6 @@ pub fn sync_filenames_for(
     })
 }
 
-/// Converts Format v1 (`MADR 2.1.2`) ADR files into Format v2 YAML frontmatter in-place.
-///
-/// When `dry_run` is `true`, planned file migrations are reported in `output` without
-/// mutating ADR files or refreshing `index.md`.
-pub fn migrate_records(
-    repo_root: &Path,
-    cfg: &ResolvedConfig,
-    target: Option<&str>,
-    all: bool,
-    dry_run: bool,
-) -> Result<LifecycleReport, LifecycleError> {
-    let records_dir = repo_root.join(&cfg.records_dir);
-    let paths = if let Some(q) = target {
-        vec![resolve_adr_target(repo_root, &records_dir, q)?]
-    } else if all {
-        discover_adr_files(&records_dir).map_err(|source| LifecycleError::Io {
-            path: records_dir.display().to_string(),
-            source,
-        })?
-    } else {
-        return Err(LifecycleError::InvalidInput {
-            message: "Specify an ADR target or pass --all to migrate Format v1 records."
-                .to_string(),
-            hint: "Run `adrkeep migrate --all --json` or `adrkeep migrate <id_or_path>`."
-                .to_string(),
-        });
-    };
-
-    let mut affected = Vec::new();
-    let mut planned = Vec::new();
-    let mut primary_record = None;
-    for path in paths {
-        let rec = parse_adr_file(repo_root, &path)?;
-        if rec.format_version == FormatVersion::V1Madr2 {
-            let raw = read_str(&path)?;
-            let migrated = migrate_v1_to_v2(&raw, &rec.file_path)?;
-            if dry_run {
-                planned.push(format!(
-                    "- {} ({} -> {} bytes)",
-                    rec.file_path,
-                    raw.len(),
-                    migrated.len()
-                ));
-                affected.push(rec.file_path.clone());
-                if primary_record.is_none() {
-                    primary_record = Some(rec);
-                }
-            } else {
-                affected.push(atomic_write_rel(repo_root, &path, &migrated)?);
-                let parsed = parse_adr_file(repo_root, &path)?;
-                if primary_record.is_none() {
-                    primary_record = Some(parsed);
-                }
-            }
-        }
-    }
-
-    let index_path = if dry_run {
-        None
-    } else {
-        let refreshed = refresh_existing_index_if_present(repo_root, &records_dir)?;
-        if let Some(ref idx) = refreshed {
-            affected.push(idx.clone());
-        }
-        refreshed
-    };
-
-    let output = if dry_run {
-        if planned.is_empty() {
-            Some("Dry run: 0 Format v1 records require migration.".to_string())
-        } else {
-            Some(format!(
-                "Dry run: {} record(s) would be migrated:\n{}",
-                planned.len(),
-                planned.join("\n")
-            ))
-        }
-    } else {
-        None
-    };
-
-    Ok(LifecycleReport {
-        action: "migrate".to_string(),
-        records_dir: cfg.records_dir.clone(),
-        affected_files: affected,
-        removed_files: Vec::new(),
-        primary_record,
-        secondary_record: None,
-        index_path,
-        git_branch: None,
-        git_commit: None,
-        output,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1416,28 +1319,5 @@ mod tests {
         assert_eq!(rep.affected_files, vec!["docs/adr/0001-first-decision.md"]);
         assert_eq!(rep.removed_files, vec!["docs/adr/0001-wrong-slug.md"]);
         assert!(records.join("0002-also-wrong.md").is_file());
-    }
-
-    #[test]
-    fn migrate_dry_run_previews_without_mutating_files() {
-        let dir = TempDir::new().expect("tempdir");
-        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
-        let records = dir.path().join(&cfg.records_dir);
-        std::fs::create_dir_all(&records).expect("mkdir");
-        let legacy = "# 1. Legacy Decision\n\n* Status: accepted\n* Date: 2026-01-01\n\n## Context\n\nOld format\n";
-        let path = records.join("0001-legacy-decision.md");
-        std::fs::write(&path, legacy).expect("write");
-
-        let preview = migrate_records(dir.path(), &cfg, None, true, true).expect("dry run");
-        assert_eq!(
-            preview.affected_files,
-            vec!["docs/adr/0001-legacy-decision.md"]
-        );
-        assert!(preview
-            .output
-            .as_deref()
-            .unwrap_or("")
-            .contains("Dry run: 1 record(s) would be migrated"));
-        assert_eq!(std::fs::read_to_string(&path).expect("read"), legacy);
     }
 }

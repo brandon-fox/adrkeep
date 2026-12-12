@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 //! Exit codes and output for the supported and experimental CLI commands (ADR-0008) in text
-//! mode, JSON mode, and their error paths. Deferred features (SARIF, migrate, fleet, extra
-//! archetypes) are deliberately not exercised here.
+//! mode, JSON mode, and their error paths.
 
 use std::fs;
 use std::path::Path;

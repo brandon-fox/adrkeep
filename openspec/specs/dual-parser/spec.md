@@ -40,7 +40,7 @@ When no leading YAML fence exists, the parser MUST extract `# <Title>`, `* Statu
 
 ### Requirement: Format-preserving atomic writes
 
-Lifecycle mutations MUST preserve Format v1 bullet layout or Format v2 Markdown body (`I4`), convert v1 to v2 only via `adrkeep migrate`, and stage writes via a same-directory `NamedTempFile` persisted atomically. The Format v1 header region ends at the first section heading the Markdown reader recognises (ATX or Setext, never inside a code fence).
+Lifecycle mutations MUST preserve Format v1 bullet layout or Format v2 Markdown body (`I4`), never convert a record between formats, and stage writes via a same-directory `NamedTempFile` persisted atomically. The Format v1 header region ends at the first section heading the Markdown reader recognises (ATX or Setext, never inside a code fence).
 
 #### Scenario: Format v1 status update leaves prose untouched
 - **WHEN** a Format v1 record transitions from `proposed` to `accepted`

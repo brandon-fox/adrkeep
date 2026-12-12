@@ -62,7 +62,7 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
       {"jsonrpc":"2.0","id":3,"method":"resources/templates/list"}
       {"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"adr://index"}}
       {"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"adr://record/0001"}}
-      {"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"adr://schema/security-waiver"}}
+      {"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"adr://schema/default"}}
       {"jsonrpc":"2.0","id":7,"method":"prompts/list"}
       {"jsonrpc":"2.0","id":8,"method":"prompts/get","params":{"name":"check_architectural_compliance","arguments":{"paths":"python/wrapper.py"}}}
       {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"adr_search","arguments":{"query":"Python Wrapper"}}}

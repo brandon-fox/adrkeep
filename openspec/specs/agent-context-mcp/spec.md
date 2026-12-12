@@ -26,7 +26,7 @@ With `--json`, every CLI command MUST emit a single JSON document conforming to 
 
 #### Scenario: Capabilities expose the tier of every command
 - **WHEN** `adrkeep capabilities --json` runs
-- **THEN** every entry in `data.commands` has a `tier`, `migrate` is `deferred` and `mcp` is `experimental`
+- **THEN** every entry in `data.commands` has a `tier`, `accept` is `supported` and `mcp` is `experimental`
 
 ### Requirement: Scoped context resolution and Invariant I6 guardrails
 

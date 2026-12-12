@@ -1,0 +1,10 @@
+# Repo-local copy of the vendor-eval archetype that was built in before #71,
+# kept so ADR-0005 still validates.
+description: Build-vs-buy vendor and technology evaluation record
+required_sections:
+  - heading: Context
+    aliases: [Context and Problem Statement]
+  - heading: Decision
+    aliases: [Decision Outcome]
+  - heading: Evaluated Alternatives
+  - heading: Consequences

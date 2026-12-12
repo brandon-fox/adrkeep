@@ -25,7 +25,7 @@ Feature: Milestone M0 agent-native discovery, config resolution, and multi-call 
     When I invoke the "adrkeep" entrypoint with args "capabilities --json"
     Then the command exits with code 0
     And every entry in JSON array "data.commands" has key "tier"
-    And the entry named "migrate" in JSON array "data.commands" has "tier" equal to "deferred"
+    And the entry named "templates" in JSON array "data.commands" has "tier" equal to "experimental"
     And the entry named "mcp" in JSON array "data.commands" has "tier" equal to "experimental"
     And the entry named "accept" in JSON array "data.commands" has "tier" equal to "supported"
 

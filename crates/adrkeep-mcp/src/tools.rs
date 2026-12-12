@@ -10,7 +10,7 @@ use adrkeep_core::lifecycle::{
 };
 use adrkeep_core::models::{
     builtin_command_catalog, builtin_rule_catalog, AdrStatus, AuditMode, CapabilitiesReport,
-    InvocationPersona,
+    InvocationPersona, AUDIT_FORMATS,
 };
 use adrkeep_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_target};
 use adrkeep_core::templates::list_archetypes;
@@ -58,12 +58,7 @@ fn call_capabilities(server: &McpServer, id: Value) -> RpcResponse {
             InvocationPersona::Pyadr,
             InvocationPersona::GitAdr,
         ],
-        supported_formats: vec![
-            "text".to_string(),
-            "json".to_string(),
-            "sarif".to_string(),
-            "github".to_string(),
-        ],
+        supported_formats: AUDIT_FORMATS.iter().map(|f| (*f).to_string()).collect(),
         commands: builtin_command_catalog(),
         audit_rules: builtin_rule_catalog(),
         resolved_config: cfg.to_summary(),
