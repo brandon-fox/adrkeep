@@ -20,6 +20,10 @@
 - [0019 - Prefer patch releases; minor only for supported-tier breaks](0019-prefer-patch-releases-minor-only-for-supported-tier-breaks.md) (2026-12-12)
 - [0020 - Report CI speed weekly against a rolling median and open no issues](0020-report-ci-speed-weekly-against-a-rolling-median-and-open-no-issues.md) (2026-12-12)
 
+## Proposed Records
+
+- [XXXX - Emit decision lineage as data and leave rendering to existing tools](XXXX-emit-decision-lineage-as-data-and-leave-rendering-to-existing-tools.md) (2026-12-12)
+
 ## Superseded Records
 
 - [0011 - Path-filter CI inside one workflow and require a single gate job](0011-path-filter-ci-inside-one-workflow-and-require-a-single-gate-job.md) (2026-12-12, superseded by 0014)
