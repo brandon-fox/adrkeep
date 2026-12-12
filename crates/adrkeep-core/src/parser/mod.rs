@@ -181,8 +181,19 @@ pub fn parse_adr_file(repo_root: &Path, path: &Path) -> Result<AdrRecord, ParseE
     parse_adr_str(&raw, &rel)
 }
 
+/// Returns `true` for non-ADR helper files kept next to records: `index.md`, `README.md`,
+/// `TOC.md`, and un-numbered `*template*.md` files (`template.md`, `adr-template.md`).
+/// A numbered or `XXXX-` record is never a helper, whatever its slug says.
+fn is_helper_file(path: &Path, lower_name: &str) -> bool {
+    if matches!(lower_name, "index.md" | "readme.md" | "toc.md") {
+        return true;
+    }
+    let (numeric_id, is_draft_xxxx, _) = parse_filename_identity(path);
+    numeric_id.is_none() && !is_draft_xxxx && lower_name.contains("template")
+}
+
 /// Lists sorted ADR `*.md` paths inside `records_dir`, skipping non-ADR helper files
-/// (`index.md`, `README.md`, and `template.md`).
+/// (see [`is_helper_file`]).
 ///
 /// Returns an empty `Vec` when `records_dir` does not exist yet.
 pub fn discover_adr_files(records_dir: &Path) -> Result<Vec<PathBuf>, std::io::Error> {
@@ -211,7 +222,7 @@ pub fn discover_adr_files(records_dir: &Path) -> Result<Vec<PathBuf>, std::io::E
             .and_then(|n| n.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        if matches!(name.as_str(), "index.md" | "readme.md" | "template.md") {
+        if is_helper_file(&canonical_entry, &name) {
             continue;
         }
         files.push(canonical_entry);
@@ -372,6 +383,30 @@ mod tests {
         );
         let err = parse_adr_str(&doc("maybe"), "docs/adr/0001-t.md").expect_err("bad");
         assert!(err.to_string().contains("maybe"), "{err}");
+    }
+
+    // Issue #145: helper files are skipped, numbered records never are.
+    #[test]
+    fn helper_files_are_skipped_but_numbered_records_are_not() {
+        let dir = tempfile::TempDir::new().expect("tmp");
+        for name in [
+            "adr-template.md",
+            "TOC.md",
+            "template.md",
+            "0012-adopt-template-engine.md",
+            "XXXX-template-pack.md",
+        ] {
+            fs::write(dir.path().join(name), "x").expect("write");
+        }
+        let names: Vec<String> = discover_adr_files(dir.path())
+            .expect("discover")
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            ["0012-adopt-template-engine.md", "XXXX-template-pack.md"]
+        );
     }
 
     use super::*;
