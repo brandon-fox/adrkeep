@@ -207,6 +207,15 @@ fn apply_git_workflow(
         return Ok(());
     }
 
+    if opts.commit && opts.no_stage {
+        // `git commit --only <paths>` always records the working tree, so `--no-stage`
+        // cannot keep unstaged edits out of the commit.
+        return Err(LifecycleError::InvalidInput {
+            message: "--commit cannot be combined with --no-stage".to_string(),
+            hint: "Drop --no-stage to commit the ADR files, or drop --commit and commit them yourself."
+                .to_string(),
+        });
+    }
     let should_stage =
         (ctx.persona == InvocationPersona::GitAdr || opts.stage || opts.commit) && !opts.no_stage;
     if should_stage {
@@ -228,7 +237,14 @@ fn apply_git_workflow(
             }
             None => format!("docs(adr): {}", report.action),
         };
-        let sha = git.commit(&subject)?;
+        let targets: Vec<PathBuf> = report
+            .affected_files
+            .iter()
+            .chain(report.removed_files.iter())
+            .map(PathBuf::from)
+            .collect();
+        let refs: Vec<&Path> = targets.iter().map(PathBuf::as_path).collect();
+        let sha = git.commit_paths(&subject, &refs)?;
         report.git_commit = Some(sha);
     }
 
@@ -486,6 +502,39 @@ pub(crate) fn run_supersede(
     finish_git_lifecycle(ctx, "supersede", opts, None, result)
 }
 
+/// `commit` only ever stages ADR files: each path must be a plain relative path (from the
+/// repository root, `./` allowed) to `records_dir` or a file or folder inside it.
+fn ensure_inside_records_dir(ctx: CmdContext<'_>, path: &Path) -> Result<(), LifecycleError> {
+    use std::path::Component;
+    let rel = path.strip_prefix(ctx.repo_root).unwrap_or(path);
+    let without_cur_dir = |p: &Path| -> Option<PathBuf> {
+        p.components()
+            .filter(|c| !matches!(c, Component::CurDir))
+            .map(|c| match c {
+                Component::Normal(part) => Some(part),
+                _ => None,
+            })
+            .collect()
+    };
+    let records_dir = without_cur_dir(Path::new(&ctx.cfg.records_dir));
+    let inside = match (without_cur_dir(rel), records_dir) {
+        (Some(rel), Some(dir)) => rel.starts_with(&dir),
+        _ => false,
+    };
+    if inside {
+        return Ok(());
+    }
+    Err(LifecycleError::InvalidInput {
+        message: format!(
+            "refusing to commit '{}': not a path inside records_dir '{}'",
+            path.display(),
+            ctx.cfg.records_dir
+        ),
+        hint: "Pass ADR file paths relative to the repository root, e.g. docs/adr/0001-x.md."
+            .to_string(),
+    })
+}
+
 pub(crate) fn run_commit(
     ctx: CmdContext<'_>,
     action: &str,
@@ -506,11 +555,14 @@ pub(crate) fn run_commit(
     let git = GitClient::new(ctx.repo_root);
     let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
     let result = (|| -> Result<LifecycleReport, LifecycleError> {
+        for path in &refs {
+            ensure_inside_records_dir(ctx, path)?;
+        }
         git.stage_paths(&refs)?;
         let msg = message
             .map(ToString::to_string)
             .unwrap_or_else(|| format!("docs(adr): {action}"));
-        let sha = git.commit(&msg)?;
+        let sha = git.commit_paths(&msg, &refs)?;
         Ok(LifecycleReport {
             action: "commit".to_string(),
             records_dir: ctx.cfg.records_dir.clone(),
