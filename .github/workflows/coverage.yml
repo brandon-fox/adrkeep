@@ -42,10 +42,12 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: tests/bdd/requirements.txt
-      - name: Install feature-test runner (pytest-bdd, hash-pinned)
+          cache-dependency-path: |
+            tests/bdd/requirements.txt
+            tests/ci/requirements.txt
+      - name: Install feature-test runner and coverage.py (hash-pinned)
         run: |
-          python -m pip install --only-binary :all: --require-hashes --no-deps -r tests/bdd/requirements.txt
+          python -m pip install --only-binary :all: --require-hashes --no-deps -r tests/bdd/requirements.txt -r tests/ci/requirements.txt
       # Pass 1 measures the features alone against the shipped-shape binary.
       # Pass 2 rebuilds with dev-dependency features (as `cargo test` does), reruns
       # the features, then the unit/contract tests, for the combined LCOV that
@@ -68,6 +70,11 @@ jobs:
           cargo test --workspace --locked
           cargo llvm-cov report --json --summary-only --output-path all.json
           cargo llvm-cov report --lcov --output-path lcov.info
+      # scripts/ is a SonarCloud source too; without this report its new lines read as 0% covered.
+      - name: Measure CI script coverage (Python)
+        run: |
+          python -m coverage run --source=scripts -m unittest discover tests/ci
+          python -m coverage xml -o coverage-python.xml
       - name: Feature coverage summary and floor
         run: python3 scripts/coverage_summary.py features.json all.json tests/bdd/coverage-floor.txt >> "$GITHUB_STEP_SUMMARY"
       # Upload is skipped when the secret is absent (fork PRs, or before it is

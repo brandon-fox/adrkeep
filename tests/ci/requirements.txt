@@ -1,3 +1,5 @@
-# Hash-pinned for the Linux CI job (Python 3.12). Locally: pip install pyyaml
+# Hash-pinned for the Linux CI job (Python 3.12). Locally: pip install pyyaml coverage
 pyyaml==6.0.3 \
     --hash=sha256:ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc
+coverage==7.18.0 \
+    --hash=sha256:d1a1a25e4b1090df14e09d75f6d9d72540533861ddc1c42e496aa00a92a49155
