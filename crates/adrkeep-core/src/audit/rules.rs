@@ -550,8 +550,12 @@ pub(crate) fn check_supersession_links(docs: &[ParsedAuditDoc], out: &mut Vec<Au
                     "Point superseded_by to an existing numbered ADR.",
                 )),
                 Some(succ) => {
+                    // MADR 2.1.2 (pyadr) records supersession only on the old record, so a
+                    // Format v1 successor without a back-link is valid; v2 stays symmetric.
+                    let successor_is_v1 = succ.record.format_version == FormatVersion::V1Madr2;
                     if let Some(ref cur_id) = rec.numeric_id {
-                        if !succ.record.frontmatter.supersedes.contains(cur_id) {
+                        if !successor_is_v1 && !succ.record.frontmatter.supersedes.contains(cur_id)
+                        {
                             out.push(finding(
                                 "ADR009",
                                 AuditSeverity::Error,
