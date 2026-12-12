@@ -1,0 +1,4 @@
+- [x] Delta for the bootstrap requirement and a scenario in `m4_mcp_and_bootstrap.feature`
+- [x] `GEMINI.md` import writer and `.gemini/settings.json` MCP merge in `bootstrap.rs`
+- [x] Skill pointer line in the managed `AGENTS.md` block
+- [x] Per-tool table in `docs/guides/agent-native-and-mcp.md`, `init --help`, CLI reference regenerated

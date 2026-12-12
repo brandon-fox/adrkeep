@@ -56,6 +56,29 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
     And the file "AGENTS.md" contains managed adrkeep section exactly once
     And the JSON file ".mcp.json" has server "existing-tool" and server "adrkeep"
 
+  Scenario: adrkeep init --agents wires Gemini CLI and points Claude Code at the skills
+    Given an empty git repository
+    And a file ".gemini/settings.json" with contents:
+      """
+      {
+        "mcpServers": {
+          "existing-tool": {
+            "command": "echo",
+            "args": ["ok"]
+          }
+        }
+      }
+      """
+    When I run "adrkeep init --agents --json"
+    Then the command succeeds with exit code 0
+    And the file "GEMINI.md" contains "@./AGENTS.md"
+    And the JSON file ".gemini/settings.json" has server "existing-tool" and server "adrkeep"
+    And the file "AGENTS.md" contains ".agents/skills/"
+    And the file "AGENTS.md" contains "Claude Code"
+    When I run "adrkeep init --agents --json"
+    Then the command succeeds with exit code 0
+    And the JSON file ".gemini/settings.json" has server "existing-tool" and server "adrkeep"
+
   Scenario: adrkeep mcp exposes live resources, prompts, and adr_search with zero network
     Given an empty git repository
     And an accepted ADR "0001" titled "Zero Dependency Python Wrapper" affecting "python/**"

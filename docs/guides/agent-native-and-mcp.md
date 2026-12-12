@@ -96,7 +96,8 @@ adrkeep context --diff origin/main --json
 Bootstrap repository agent instructions idempotently with a single command:
 
 ```bash
-# Writes the .agents/skills/adr-* skill pack, updates AGENTS.md safely, and merges .mcp.json
+# Writes the .agents/skills/adr-* skill pack, updates AGENTS.md and GEMINI.md safely,
+# and merges the adrkeep MCP server into .mcp.json and .gemini/settings.json
 adrkeep init --agents
 
 # Or only merge `adrkeep` into `.mcp.json` while preserving other servers
@@ -113,6 +114,16 @@ adrkeep init --mcp
 | `adr-review` | Run `audit --pre-merge` and fix each finding from its remediation hint. |
 
 The skills point at `adrkeep capabilities --json` and `--help` for flags instead of repeating them. `init --agents` owns these four files and rewrites them on every run, so keep team-specific guidance in a skill with its own name. A copy of the earlier single `adr` skill is removed only if it is unedited.
+
+Each agent tool reads a different subset of these files, so `init --agents` writes one owner per fact and points the others at it:
+
+| Tool | Instructions | Skills | MCP server |
+| --- | --- | --- | --- |
+| Tools that read `AGENTS.md` and `.agents/skills/` (such as Codex) | `AGENTS.md` | `.agents/skills/` | `.mcp.json` |
+| Claude Code | `AGENTS.md` (read natively) | not loaded from `.agents/`; the managed `AGENTS.md` block names each `SKILL.md` to read | `.mcp.json` |
+| Gemini CLI | `GEMINI.md`, which imports `@./AGENTS.md` | `.agents/skills/` | `.gemini/settings.json` |
+
+An existing `GEMINI.md` gains the import once and is otherwise left alone; `.gemini/settings.json` keeps its other keys and servers.
 
 `AGENTS.md` updates replace only the bounded `<!-- adrkeep:agents:start -->` … `<!-- adrkeep:agents:end -->` block, leaving custom repository rules intact.
 
