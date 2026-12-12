@@ -75,3 +75,10 @@ Template resolution MUST run in an isolated `minijinja::Environment` with `set_f
 #### Scenario: pyadr-style supersession passes
 - **WHEN** v1 `0001` has `* Status: superseded by [ADR-0002](0002-new-way.md)` and v1 `0002` has no back-link
 - **THEN** `adrkeep audit` and `pyadr check-adr-repo` exit `0`
+
+### Requirement: affects globs see dot-directories
+`ADR010` and `ADR011` scanning MUST include dot-files and dot-directories (such as `.github/`) that are not ignored by `.gitignore`, skipping only `.git`.
+
+#### Scenario: Workflow file under .github
+- **WHEN** an accepted ADR has `affects: [".github/workflows/ci.yml"]` and the file exists
+- **THEN** `adrkeep audit --deny-warnings` exits `0` with no `ADR010`
