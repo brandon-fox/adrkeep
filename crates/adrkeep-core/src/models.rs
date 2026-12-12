@@ -653,7 +653,7 @@ const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
         "ADR009",
         "Broken or Cyclic Supersession Link",
         AuditSeverity::Error,
-        "Supersession link target is missing, asymmetric, non-accepted, or cyclic.",
+        "Supersession link is missing, asymmetric, non-accepted, or cyclic, or a superseded record names no successor.",
     ),
     (
         "ADR010",

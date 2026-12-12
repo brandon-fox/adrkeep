@@ -563,6 +563,27 @@ pub(crate) fn advance_fence(fence: &mut Option<Fence>, line: &str) -> bool {
     }
 }
 
+// A `superseded` record with no `superseded_by` hides which decision replaced it; the
+// lifecycle `supersede` command always writes the link, so its absence means a hand edit.
+pub(crate) fn check_superseded_has_successor(docs: &[ParsedAuditDoc], out: &mut Vec<AuditFinding>) {
+    for doc in docs {
+        let rec = &doc.record;
+        if rec.frontmatter.status == AdrStatus::Superseded
+            && rec.frontmatter.superseded_by.is_none()
+        {
+            out.push(finding(
+                "ADR009",
+                AuditSeverity::Error,
+                rec,
+                doc.yaml_key_line("status", doc.title_line),
+                false,
+                "Record is superseded but names no successor in superseded_by.",
+                "Run `adrkeep supersede <old> <new>` instead of editing the status by hand.",
+            ));
+        }
+    }
+}
+
 // Verifies Invariant I2 across all parsed records: missing targets, asymmetric
 // backlinks, invalid successor states, and cycles in the supersession graph.
 pub(crate) fn check_supersession_links(docs: &[ParsedAuditDoc], out: &mut Vec<AuditFinding>) {

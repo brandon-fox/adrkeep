@@ -28,7 +28,7 @@ use crate::parser::{discover_adr_files, parse_adr_file};
 use repo_scan::scan_repo_globs_and_citations;
 use rules::{
     check_adr002, check_adr006, check_duplicate_ids, check_record_archetype_placeholders_and_dates,
-    check_supersession_links, ParsedAuditDoc,
+    check_superseded_has_successor, check_supersession_links, ParsedAuditDoc,
 };
 use template_rules::{
     check_adr014, check_adr015, check_template_in_force, live_template, template_history,
@@ -122,6 +122,9 @@ pub fn run_audit(
         check_adr014(repo_root, cfg, &docs, &mut findings);
     }
     check_supersession_links(&docs, &mut findings);
+    if !is_compat {
+        check_superseded_has_successor(&docs, &mut findings);
+    }
 
     for doc in &docs {
         check_adr002(doc, cfg, !is_compat, &mut findings);
@@ -375,6 +378,26 @@ mod rule_scenarios {
                 && f.remediation_hint.contains("citations")));
         assert!(has(&r, "ADR002", "still has 'proposed' status"));
         assert!(has(&r, "ADR002", "non-proposed status 'accepted'"));
+    }
+
+    #[test]
+    fn superseded_without_successor_is_adr009() {
+        let r = audit(&[("0001-alpha.md", adr("superseded", "", "Alpha"))], "");
+        assert!(has(&r, "ADR009", "names no successor"), "{r:#?}");
+        let linked = audit(
+            &[
+                (
+                    "0001-alpha.md",
+                    adr("superseded", "superseded_by: '0002'\n", "Alpha"),
+                ),
+                (
+                    "0002-beta.md",
+                    adr("accepted", "supersedes: ['0001']\n", "Beta"),
+                ),
+            ],
+            "",
+        );
+        assert!(!has(&linked, "ADR009", "names no successor"), "{linked:#?}");
     }
 
     #[test]
