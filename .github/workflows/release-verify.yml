@@ -160,9 +160,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.tag }}
-          persist-credentials: false
+        with: { persist-credentials: false } # the workflow's ref: the script may postdate the tag
       - name: Render, install, test and audit
         env:
           GH_TOKEN: ${{ github.token }}
