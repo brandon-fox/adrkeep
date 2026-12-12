@@ -218,9 +218,20 @@ fn load_all_records(
         path: records_dir.display().to_string(),
         source,
     })?;
-    let mut records = Vec::with_capacity(paths.len());
+    let mut records: Vec<AdrRecord> = Vec::with_capacity(paths.len());
     for path in paths {
-        records.push(parse_adr_file(repo_root, &path)?);
+        let rec = parse_adr_file(repo_root, &path)?;
+        // Two records with one ID make the answer ambiguous (one would silently shadow the
+        // other, hiding a superseded record from `do_not_follow`), so refuse like `audit`.
+        if let Some(id) = rec.numeric_id.as_deref() {
+            if let Some(other) = records.iter().find(|r| r.numeric_id.as_deref() == Some(id)) {
+                return Err(LifecycleError::DuplicateId {
+                    numeric_id: id.to_string(),
+                    path: format!("{} and {}", other.file_path, rec.file_path),
+                });
+            }
+        }
+        records.push(rec);
     }
     Ok(records)
 }
