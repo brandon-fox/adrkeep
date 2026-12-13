@@ -56,6 +56,8 @@ pub mod context;
 pub mod dates;
 /// Hardened `std::process::Command` wrapper around the system `git` binary (`ADR-0001`).
 pub mod git;
+/// Decision impact view: governed files, citing comments, governing successor (experimental).
+pub mod impact;
 /// ADR lifecycle state machine, supersession DAG validator, and `index.md` renderer.
 pub mod lifecycle;
 /// Decision lineage graph: nodes, supersedes / relates_to edges, Mermaid (experimental).

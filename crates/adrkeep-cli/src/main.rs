@@ -98,7 +98,7 @@ enum Commands {
     /// Discover CLI commands, audit rules, and resolved configuration
     Capabilities,
 
-    /// Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit|release|graph)
+    /// Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit|release|graph|impact)
     Schema {
         /// Schema target name
         name: String,
@@ -114,6 +114,9 @@ enum Commands {
     Inspect {
         /// Numeric ID (e.g. 0042 or 42), filename stem, or file path
         target: String,
+        /// Show governed files, citing source comments and the governing successor (experimental)
+        #[arg(long)]
+        impact: bool,
     },
 
     /// Discover and list ADR records in the configured records directory
@@ -558,7 +561,13 @@ fn run_config_cmd(
     )
 }
 
-fn run_inspect(repo_root: &Path, cfg: &ResolvedConfig, target: &str, json_mode: bool) -> ExitCode {
+fn run_inspect(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    target: &str,
+    impact: bool,
+    json_mode: bool,
+) -> ExitCode {
     let records_dir = repo_root.join(&cfg.records_dir);
     let path = match resolve_adr_target(repo_root, &records_dir, target) {
         Ok(p) => p,
@@ -571,6 +580,10 @@ fn run_inspect(repo_root: &Path, cfg: &ResolvedConfig, target: &str, json_mode: 
             )
         }
     };
+
+    if impact {
+        return commands_context::run_impact(repo_root, cfg, &path, json_mode);
+    }
 
     match parse_adr_file(repo_root, &path) {
         Ok(record) => {
@@ -804,7 +817,9 @@ fn main() -> ExitCode {
             &args,
             cli.json,
         ),
-        Commands::Inspect { target } => run_inspect(&repo_root, &cfg, &target, cli.json),
+        Commands::Inspect { target, impact } => {
+            run_inspect(&repo_root, &cfg, &target, impact, cli.json)
+        }
         Commands::List { status } => run_list(&repo_root, &cfg, status.as_deref(), cli.json),
         Commands::Templates { action } => match action {
             TemplatesSubcommand::List => run_templates_list(ctx),
