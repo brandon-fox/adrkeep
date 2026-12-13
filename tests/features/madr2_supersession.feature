@@ -8,11 +8,11 @@ Feature: MADR 2 supersession matches pyadr
 
   @issue-78
   Scenario: A one-sided MADR 2 "superseded by" passes like pyadr
-    Given file "docs/adr/0001-old-way.md" containing:
+    Given file "docs/adr/0002-old-way.md" containing:
       """
       # Old way
 
-      * Status: superseded by [ADR-0002](0002-new-way.md)
+      * Status: superseded by [ADR-0003](0003-new-way.md)
       * Date: 2020-01-01
 
       ## Context and Problem Statement
@@ -23,7 +23,7 @@ Feature: MADR 2 supersession matches pyadr
 
       D.
       """
-    And file "docs/adr/0002-new-way.md" containing:
+    And file "docs/adr/0003-new-way.md" containing:
       """
       # New way
 

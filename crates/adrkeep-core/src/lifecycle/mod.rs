@@ -450,7 +450,7 @@ fn write_axiom_template_record(
     }
     let name = cfg.default_archetype.as_str();
     let title = format!("Use {name} as the ADR template");
-    let path = records_dir.join(format!("0001-{}.md", slugify(&title)));
+    let path = records_dir.join(format!("0001-{}.md", crate::slug::filename_slug(&title)));
     if path.exists() {
         return Ok(true);
     }
@@ -1011,7 +1011,8 @@ fn finish_template_switch(
         });
     if let Some(old) = previous {
         let old_id = old.numeric_id.clone().unwrap_or_default();
-        let done = supersede_adr(repo_root, cfg, &old_id, &new_id, false)?;
+        // The caller (`transition_proposed`) already holds the records lock.
+        let done = supersede_adr_locked(repo_root, cfg, &old_id, &new_id, false)?;
         affected.extend(done.affected_files);
         secondary = done.primary_record;
     }
@@ -1127,6 +1128,18 @@ pub fn supersede_adr(
 ) -> Result<LifecycleReport, LifecycleError> {
     let records_dir = repo_root.join(&cfg.records_dir);
     let _lock = lock_records(&records_dir)?;
+    supersede_adr_locked(repo_root, cfg, old_target, new_target, auto_accept_new)
+}
+
+// `supersede_adr` for a caller that already holds the records lock.
+fn supersede_adr_locked(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    old_target: &str,
+    new_target: &str,
+    auto_accept_new: bool,
+) -> Result<LifecycleReport, LifecycleError> {
+    let records_dir = repo_root.join(&cfg.records_dir);
     let old_path = resolve_adr_target(repo_root, &records_dir, old_target)?;
     let new_path = resolve_adr_target(repo_root, &records_dir, new_target)?;
     if old_path == new_path {
