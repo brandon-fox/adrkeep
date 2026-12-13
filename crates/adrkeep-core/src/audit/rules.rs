@@ -396,18 +396,13 @@ fn check_adr005(
 ) {
     // Skip frontmatter YAML lines and fenced code blocks (` ``` ` / ` ~~~ `) so code
     // snippets or config examples mentioning `TODO`/`YYYY-MM-DD` are not flagged.
-    let mut in_fence = false;
+    let mut fence: Option<Fence> = None;
     for (idx, line) in doc.raw.lines().enumerate() {
         let line_num = idx + 1;
         if line_num <= doc.yaml_end_line {
             continue;
         }
-        let trimmed = line.trim_start();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_fence = !in_fence;
-            continue;
-        }
-        if in_fence {
+        if advance_fence(&mut fence, line) || fence.is_some() {
             continue;
         }
         if let Some(tok) = placeholders
@@ -507,7 +502,15 @@ pub(crate) fn check_record_archetype_placeholders_and_dates(
                 }
             }
             validate_ttl_and_sections(doc, &arch, grandfathered, out);
-            check_adr005(doc, &arch.schema.forbid_placeholders, grandfathered, out);
+            let mut forbidden = arch.schema.forbid_placeholders.clone();
+            if rec.frontmatter.status == AdrStatus::Accepted {
+                forbidden.extend(
+                    crate::templates::schema::DRAFT_PROSE_PLACEHOLDERS
+                        .iter()
+                        .map(|t| (*t).to_string()),
+                );
+            }
+            check_adr005(doc, &forbidden, grandfathered, out);
             check_adr007_and_adr008(doc, cfg, today, arch.schema.max_ttl_days.is_some(), out);
         }
         Err(_) => {
@@ -522,6 +525,40 @@ pub(crate) fn check_record_archetype_placeholders_and_dates(
                 "Use an archetype listed by `adrkeep templates list`.",
             ));
             check_adr007_and_adr008(doc, cfg, today, false, out);
+        }
+    }
+}
+
+/// An open fenced code block: marker character and opening length (CommonMark).
+#[derive(Clone, Copy)]
+pub(crate) struct Fence {
+    ch: char,
+    len: usize,
+}
+
+/// Feeds one line to the fence tracker. Returns true when the line is itself a
+/// fence marker (opening or closing). A closing marker must repeat the opening
+/// character, be at least as long, and carry no trailing text.
+pub(crate) fn advance_fence(fence: &mut Option<Fence>, line: &str) -> bool {
+    let trimmed = line.trim();
+    let Some(ch) = trimmed.chars().next().filter(|c| *c == '`' || *c == '~') else {
+        return false;
+    };
+    let len = trimmed.chars().take_while(|c| *c == ch).count();
+    if len < 3 {
+        return false;
+    }
+    match *fence {
+        Some(open) => {
+            if open.ch == ch && len >= open.len && trimmed.chars().all(|c| c == ch) {
+                *fence = None;
+                return true;
+            }
+            false
+        }
+        None => {
+            *fence = Some(Fence { ch, len });
+            true
         }
     }
 }

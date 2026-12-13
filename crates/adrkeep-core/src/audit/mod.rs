@@ -13,6 +13,7 @@
 pub mod repo_scan;
 pub mod reporters;
 pub mod rules;
+pub(crate) mod template_rules;
 
 use std::fs;
 use std::path::Path;
@@ -28,6 +29,9 @@ use repo_scan::scan_repo_globs_and_citations;
 use rules::{
     check_adr002, check_adr006, check_duplicate_ids, check_record_archetype_placeholders_and_dates,
     check_supersession_links, ParsedAuditDoc,
+};
+use template_rules::{
+    check_adr014, check_adr015, check_template_in_force, live_template, template_history,
 };
 
 /// Options configuring an [`run_audit`] pass.
@@ -113,6 +117,10 @@ pub fn run_audit(
     let is_pre_merge = opts.mode == AuditMode::PreMerge;
 
     check_duplicate_ids(&docs, &mut findings);
+    let history = template_history(&docs);
+    if !is_compat {
+        check_adr014(repo_root, cfg, &docs, &mut findings);
+    }
     check_supersession_links(&docs, &mut findings);
 
     for doc in &docs {
@@ -128,6 +136,15 @@ pub fn run_audit(
                 today,
                 &mut findings,
             );
+            check_template_in_force(
+                repo_root,
+                cfg,
+                doc,
+                &history,
+                rules::is_record_grandfathered(&doc.record, cfg),
+                &mut findings,
+            );
+            check_adr015(repo_root, cfg, doc, &mut findings);
         }
     }
 
@@ -166,6 +183,7 @@ pub fn run_audit(
         warning_count,
         grandfathered_count,
         fixed_files,
+        template_decision: live_template(&docs),
         findings,
     })
 }
@@ -267,7 +285,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-            11
+            13
         );
 
         let gh = render_audit_github(&report);
@@ -490,5 +508,107 @@ mod rule_scenarios {
                 .checked_records,
             0
         );
+    }
+
+    const TEMPLATE_DEFAULT: &str =
+        "archetype: template-decision\ndecides: template\ntemplate: default\n";
+    const CFG: &str = "records_dir = \"docs/adr\"\n";
+
+    #[test]
+    fn a_proposed_or_rejected_template_decision_alone_changes_nothing() {
+        for status in ["proposed", "rejected"] {
+            let report = audit(
+                &[(
+                    "0001-use-default.md",
+                    adr(status, TEMPLATE_DEFAULT, "Use default"),
+                )],
+                CFG,
+            );
+            assert!(
+                !has(&report, "ADR014", ""),
+                "{status}: {:?}",
+                report.findings
+            );
+        }
+    }
+
+    #[test]
+    fn adr015_skips_format_v1_and_honors_grandfathering() {
+        let v1 = "# Old\n\n* Status: accepted\n* Date: 2022-01-01\n\n## Context and Problem Statement\n\n## Decision Outcome\n\n";
+        let report = audit(&[("0003-old.md", v1.to_string())], CFG);
+        assert!(!has(&report, "ADR015", ""), "{:?}", report.findings);
+
+        let empty = "---\nstatus: accepted\ndate: 2026-01-01\n---\n\n# Empty\n\n## Context\n\nC.\n\n## Decision\n\n---\n\n## Consequences\n\nQ.\n";
+        let strict = audit(&[("0020-empty.md", empty.to_string())], CFG);
+        assert!(has(&strict, "ADR015", "Decision"), "{:?}", strict.findings);
+        let old = audit(
+            &[("0005-empty.md", empty.to_string())],
+            "records_dir = \"docs/adr\"\n[audit]\nenforce_strict_after_id = 10\n",
+        );
+        assert!(has(&old, "ADR015", "Decision"));
+        assert_eq!(old.error_count, 0, "grandfathered findings never fail");
+    }
+
+    #[test]
+    fn special_purpose_archetypes_keep_their_own_schema() {
+        let waiver = adr(
+            "accepted",
+            "archetype: security-waiver\nowners:\n  - \"@sec\"\nreview_after: 2026-03-01\n",
+            "Waive TLS",
+        );
+        let report = audit(
+            &[
+                (
+                    "0001-use-default.md",
+                    adr("accepted", TEMPLATE_DEFAULT, "Use default"),
+                ),
+                ("0002-waive-tls.md", waiver),
+            ],
+            CFG,
+        );
+        assert!(
+            !has(&report, "ADR004", "template decision"),
+            "{:?}",
+            report.findings
+        );
+    }
+
+    #[test]
+    fn a_custom_general_archetype_must_follow_the_template_in_force() {
+        let report = audit(
+            &[
+                (
+                    "0001-use-default.md",
+                    adr("accepted", TEMPLATE_DEFAULT, "Use default"),
+                ),
+                (
+                    "0002-rfc.md",
+                    adr("accepted", "archetype: rfc-lite\n", "An RFC"),
+                ),
+            ],
+            CFG,
+        );
+        assert!(
+            has(&report, "ADR004", "template decision"),
+            "{:?}",
+            report.findings
+        );
+    }
+
+    #[test]
+    fn default_prose_fails_when_accepted_but_not_in_a_draft() {
+        let prose = |status: &str| {
+            format!(
+                "---\nstatus: {status}\ndate: 2026-01-01\n---\n\n# Prose\n\n## Context\n\nDescribe the architectural forces and problem context.\n\n## Decision\n\nD.\n\n## Consequences\n\nQ.\n"
+            )
+        };
+        let accepted = audit(&[("0002-prose.md", prose("accepted"))], CFG);
+        assert!(has(
+            &accepted,
+            "ADR005",
+            "Describe the architectural forces"
+        ));
+        let draft = audit(&[("XXXX-prose.md", prose("proposed"))], CFG);
+        assert!(!has(&draft, "ADR005", "Describe the architectural forces"));
     }
 }

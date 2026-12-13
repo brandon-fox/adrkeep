@@ -12,6 +12,7 @@
     "warning_count",
     "grandfathered_count",
     "fixed_files",
+    "template_decision",
     "findings"
   ],
   "additionalProperties": false,
@@ -46,6 +47,10 @@
     "fixed_files": {
       "type": "array",
       "items": { "type": "string" }
+    },
+    "template_decision": {
+      "type": ["string", "null"],
+      "description": "Archetype named by the live template decision record, or null when the repository has none."
     },
     "findings": {
       "type": "array",

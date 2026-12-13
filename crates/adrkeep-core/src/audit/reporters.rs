@@ -183,6 +183,7 @@ mod tests {
             warning_count: 0,
             grandfathered_count: 0,
             fixed_files: Vec::new(),
+            template_decision: None,
         }
     }
 

@@ -383,6 +383,8 @@ pub struct AuditReport {
     pub warning_count: usize,
     pub grandfathered_count: usize,
     pub fixed_files: Vec<String>,
+    /// Template named by the live `decides: template` record; `None` when there is none.
+    pub template_decision: Option<String>,
     pub findings: Vec<AuditFinding>,
 }
 
@@ -665,6 +667,18 @@ const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
         AuditSeverity::Warning,
         "Source comment citing ADR-NNNN points to rejected, deprecated, superseded, or missing ADR.",
     ),
+    (
+        "ADR014",
+        "Template Decision Drift",
+        AuditSeverity::Error,
+        "default_archetype differs from the live template decision, two are live, or the named template is unknown.",
+    ),
+    (
+        "ADR015",
+        "Empty Required Section",
+        AuditSeverity::Error,
+        "Accepted Format v2 record has a required section with no text outside comments and code fences.",
+    ),
 ];
 
 /// ADR-0008 tier of a command. Commands not named here are supported.
@@ -770,10 +784,10 @@ mod tests {
     }
 
     #[test]
-    fn rule_catalog_contains_all_eleven_rules() {
+    fn rule_catalog_contains_every_rule() {
         let rules = builtin_rule_catalog();
-        assert_eq!(rules.len(), 11);
+        assert_eq!(rules.len(), 13);
         assert_eq!(rules.first().expect("first rule").rule_id, "ADR001");
-        assert_eq!(rules.last().expect("last rule").rule_id, "ADR011");
+        assert_eq!(rules.last().expect("last rule").rule_id, "ADR015");
     }
 }

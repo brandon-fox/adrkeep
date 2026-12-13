@@ -123,6 +123,7 @@ erDiagram
         int warning_count
         int grandfathered_count
         string[] fixed_files
+        string template_decision "optional"
     }
     ArchetypeDescriptor {
         string name

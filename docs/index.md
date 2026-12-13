@@ -61,9 +61,15 @@ $ adrkeep accept
 accept: 0002 (accepted) -> docs/adr/0002-use-postgresql-for-primary-storage.md
 
 $ adrkeep audit
-OK: audited 3 ADR record(s) and 0 source file(s) with 0 errors and 0 warnings (0 grandfathered).
+? 1
+error [ADR005] docs/adr/0002-use-postgresql-for-primary-storage.md:11: Unfilled template placeholder 'Describe the architectural forces' found in ADR text.
+error [ADR005] docs/adr/0002-use-postgresql-for-primary-storage.md:15: Unfilled template placeholder 'Describe the chosen architectural decision' found in ADR text.
+error [ADR005] docs/adr/0002-use-postgresql-for-primary-storage.md:19: Unfilled template placeholder 'List positive, negative, and operational consequences' found in ADR text.
+Summary: 3 error(s), 0 warning(s), 0 grandfathered across 3 ADR record(s).
 
 ```
+
+The audit fails on purpose: `propose` writes placeholder prose, and an accepted record may not keep it. Write the Context, Decision and Consequences sections before you run `accept`, and the audit passes.
 
 !!! info "v0.1 Scope"
     v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)).

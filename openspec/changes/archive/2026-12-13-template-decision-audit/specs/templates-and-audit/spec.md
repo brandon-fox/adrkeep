@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Template decision consistency (ADR014)
-`adrkeep audit` MUST report `ADR014` as an error when `default_archetype` differs from the `template` of the single accepted, non-superseded ADR with `decides: template`, when two such ADRs are live, or when the named template is not a known archetype. A repository with no template ADR MUST produce no `ADR014` finding, so upgrades never fail `--deny-warnings`; `adrkeep audit --json` instead lists `template_decision: null` under `data.summary`.
+`adrkeep audit` MUST report `ADR014` as an error when `default_archetype` differs from the `template` of the single accepted, non-superseded ADR with `decides: template`, when two such ADRs are live, or when the named template is not a known archetype. A repository with no template ADR MUST produce no `ADR014` finding, so upgrades never fail `--deny-warnings`; `adrkeep audit --json` instead reports `template_decision: null` in the audit data.
 
 #### Scenario: Config edited without a decision
 - **WHEN** `.adr.toml` is changed to `default_archetype = "madr-3"` while the live template ADR names `default`
@@ -18,14 +18,14 @@
 - **THEN** `adrkeep audit` reports `ADR014` and exits `1`
 
 ### Requirement: Empty required sections (ADR015)
-`adrkeep audit` MUST report `ADR015` as an error for an accepted record whose required section holds no text outside comments and code fences, honoring `enforce_strict_after_id` grandfathering.
+`adrkeep audit` MUST report `ADR015` as an error for an accepted record whose required section holds no text outside comments and code fences, honoring `enforce_strict_after_id` grandfathering. It applies to Format v2 records only, so upgraded pyadr logs stay green, and an accepted record that still carries the prose `propose` writes by default fails `ADR005`.
 
 #### Scenario: Empty Decision section fails
 - **WHEN** accepted `0007` has a `## Decision` heading followed directly by `## Consequences`
 - **THEN** `adrkeep audit` reports `ADR015` for `0007` and exits `1`
 
 ### Requirement: Records follow the template in force
-`adrkeep audit` SHALL validate each record against the template named by the template ADR with the highest ID below the record's ID, counting superseded template ADRs as history, and MUST report `ADR004` when its sections do not match. Records below every template ADR keep their own `archetype` (v2) or `legacy-madr2` (v1). IDs are assigned at `accept`, so a template ADR's effective boundary is its acceptance time; a draft accepted after a switch is validated against the new template.
+`adrkeep audit` SHALL validate each Format v2 record against the template named by the template ADR with the highest ID below the record's ID, counting superseded template ADRs as history, and MUST report `ADR004` when a general-purpose record uses another archetype. Records below every template ADR keep their own archetype. Special-purpose archetypes (waivers, contracts) keep their own schema.
 
 #### Scenario: Record written before a template switch keeps its template
 - **WHEN** `0003` uses `default` and template ADR `0005` switches to `madr-4`
