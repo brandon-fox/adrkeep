@@ -9,10 +9,6 @@ use crate::templates::resolve_archetype;
 
 use super::rules::{finding, is_record_grandfathered, ParsedAuditDoc};
 
-/// Archetypes a repository can choose as its ADR template. A record using one of these must
-/// match the template in force; other archetypes (waivers, contracts) are special-purpose.
-const GENERAL_ARCHETYPES: &[&str] = &["default", "madr-2", "madr-3", "madr-4", "madr-4-minimal"];
-
 /// One template decision: its numeric ID and the archetype it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TemplateEntry {
@@ -81,12 +77,23 @@ pub(crate) fn check_adr014(
     docs: &[ParsedAuditDoc],
     out: &mut Vec<AuditFinding>,
 ) {
-    if !docs.iter().any(is_template_doc) {
+    // Enforcement starts once a template decision has been accepted; a proposal or a
+    // rejection alone leaves the repository untouched.
+    let activated = docs.iter().filter(|d| is_template_doc(d)).any(|d| {
+        matches!(
+            d.record.frontmatter.status,
+            AdrStatus::Accepted | AdrStatus::Superseded | AdrStatus::Deprecated
+        )
+    });
+    if !activated {
         return;
     }
     let live = live_template_docs(docs);
     let Some(newest) = live.last() else {
-        if let Some(any) = docs.iter().find(|d| is_template_doc(d)) {
+        if let Some(any) = docs
+            .iter()
+            .find(|d| is_template_doc(d) && d.record.frontmatter.status != AdrStatus::Proposed)
+        {
             out.push(finding(
                 "ADR014",
                 AuditSeverity::Error,
@@ -159,6 +166,8 @@ pub(crate) fn check_adr014(
 
 /// `ADR004` extension: a general-purpose record must use the template in force at its ID.
 pub(crate) fn check_template_in_force(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
     doc: &ParsedAuditDoc,
     history: &[TemplateEntry],
     grandfathered: bool,
@@ -173,7 +182,17 @@ pub(crate) fn check_template_in_force(
         return;
     };
     let own = rec.frontmatter.archetype.as_str();
-    if own != entry.template && GENERAL_ARCHETYPES.contains(&own) {
+    if own == entry.template {
+        return;
+    }
+    // Special-purpose archetypes demand extra frontmatter or a TTL (waivers, contracts), or
+    // are the template-decision record itself. Every other archetype is general purpose.
+    let Ok(arch) = resolve_archetype(repo_root, cfg, own) else {
+        return;
+    };
+    let special = arch.schema.max_ttl_days.is_some()
+        || arch.schema.required_frontmatter.iter().any(|c| c.required);
+    if !special {
         out.push(finding(
             "ADR004",
             AuditSeverity::Error,
@@ -192,16 +211,32 @@ pub(crate) fn check_template_in_force(
     }
 }
 
+/// True when `markdown` holds rendered text: something alphanumeric outside HTML comments and
+/// fenced code. A closing fence must repeat the opening character, and fence markers inside a
+/// comment do not count.
 fn has_text(markdown: &str) -> bool {
-    let mut in_fence = false;
+    let mut fence: Option<char> = None;
     let mut in_comment = false;
     for line in markdown.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_fence = !in_fence;
-            continue;
+        if !in_comment {
+            let marker = [('`', "```"), ('~', "~~~")]
+                .into_iter()
+                .find(|(_, m)| trimmed.starts_with(m))
+                .map(|(c, _)| c);
+            match (fence, marker) {
+                (Some(open), Some(c)) if open == c => {
+                    fence = None;
+                    continue;
+                }
+                (None, Some(c)) => {
+                    fence = Some(c);
+                    continue;
+                }
+                _ => {}
+            }
         }
-        if in_fence {
+        if fence.is_some() {
             continue;
         }
         let mut rest = trimmed;
@@ -229,7 +264,7 @@ fn has_text(markdown: &str) -> bool {
                 }
             }
         }
-        if !text.trim().is_empty() {
+        if text.chars().any(char::is_alphanumeric) {
             return true;
         }
     }
@@ -295,6 +330,11 @@ mod tests {
         assert!(!has_text("```\ncode\n```\n"));
         assert!(has_text("<!-- c --> real\n"));
         assert!(has_text("<!-- c -->\nreal\n"));
+        // Markdown-only constructs and mismatched fences.
+        assert!(!has_text("- \n---\n* \n"));
+        assert!(!has_text("```\ntext\n~~~\nmore\n```\n"));
+        assert!(has_text("```\ncode\n```\nafter\n"));
+        assert!(!has_text("<!--\n```\n-->\n"));
     }
 
     #[test]
