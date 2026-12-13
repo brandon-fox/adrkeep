@@ -112,6 +112,8 @@ pub struct TemplateRenderContext {
     pub options: Vec<String>,
     /// Decision drivers (MADR `## Decision Drivers`); the section is omitted when empty.
     pub drivers: Vec<String>,
+    /// Archetype chosen by a `template-decision` record (frontmatter `template:`).
+    pub template: Option<String>,
 }
 
 /// Errors raised when resolving, parsing `schema.yaml`, or rendering an archetype.
@@ -327,6 +329,7 @@ pub fn render_archetype(
         consequences => ctx.consequences.clone(),
         options => ctx.options.clone(),
         drivers => ctx.drivers.clone(),
+        template => ctx.template.clone(),
     );
     let mut rendered = tmpl.render(mj_ctx).map_err(|err| TemplateError::Render {
         archetype: arch.name.clone(),
@@ -361,6 +364,7 @@ mod tests {
             consequences: "Minor CPU overhead on verify.".to_string(),
             options: vec!["Adopt AEAD".to_string(), "Keep plain JWTs".to_string()],
             drivers: vec!["Token theft risk".to_string()],
+            template: Some("madr-4".to_string()),
         }
     }
 
@@ -394,7 +398,7 @@ mod tests {
         let dir = TempDir::new().expect("tempdir");
         let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
         let list = list_archetypes(dir.path(), &cfg);
-        assert_eq!(list.len(), 10);
+        assert_eq!(list.len(), 11);
 
         for item in list {
             let arch = resolve_archetype(dir.path(), &cfg, &item.name).expect("resolve");
@@ -477,7 +481,7 @@ mod tests {
         assert_eq!(default.tier, TemplateTier::OrgPack.as_str());
         assert_eq!(
             listed.len(),
-            10,
+            11,
             "an override must not add a duplicate entry"
         );
     }

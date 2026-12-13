@@ -106,7 +106,7 @@ fn lifecycle_in_text_mode() {
     expect(r, &["propose", "Use CockroachDB"], 0);
     expect(
         r,
-        &["supersede", "1", "XXXX-use-cockroachdb", "--accept"],
+        &["supersede", "2", "XXXX-use-cockroachdb", "--accept"],
         0,
     );
     expect(r, &["propose", "Use Redis"], 0);
@@ -170,7 +170,7 @@ fn context_markdown_lists_scoped_decisions_and_guardrails() {
     );
     expect(
         r,
-        &["supersede", "1", "XXXX-use-cockroachdb", "--accept"],
+        &["supersede", "2", "XXXX-use-cockroachdb", "--accept"],
         0,
     );
 
