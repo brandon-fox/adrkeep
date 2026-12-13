@@ -129,10 +129,12 @@ erDiagram
         int max_ttl_days "optional"
         string[] required_frontmatter_keys
         string[] required_sections
+        bool active
     }
     CommandDescriptor {
         string name
         CommandStatus status
+        SupportTier tier
         string milestone
         string summary
     }
