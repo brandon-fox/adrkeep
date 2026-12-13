@@ -44,32 +44,43 @@ impl RecordsLock {
         let path = records_dir.join(LOCK_FILE_NAME);
         let started = Instant::now();
         loop {
-            match OpenOptions::new().write(true).create_new(true).open(&path) {
+            let err = match OpenOptions::new().write(true).create_new(true).open(&path) {
                 Ok(_) => return Ok(Self { path }),
-                Err(err) if err.kind() == ErrorKind::AlreadyExists => {
-                    if break_stale_lock(&path) {
-                        continue;
-                    }
-                    if started.elapsed() >= wait {
-                        return Err(LifecycleError::InvalidInput {
-                            message: format!(
-                                "another adrkeep command holds '{}'",
-                                path.display()
-                            ),
-                            hint: "Wait for it to finish. A lock left by a process that died is cleared after 60 seconds.".to_string(),
-                        });
-                    }
-                    thread::sleep(POLL);
-                }
-                Err(source) => {
-                    return Err(LifecycleError::Io {
-                        path: path.display().to_string(),
-                        source,
-                    })
-                }
+                Err(err) => err,
+            };
+            // On Windows, creating a file that another process is still deleting fails with
+            // "Access is denied" for a moment; that is a busy lock, not a fault.
+            let busy = err.kind() == ErrorKind::AlreadyExists;
+            if !busy && !is_delete_pending(&err) {
+                return Err(io_error(&path, err));
             }
+            if busy && break_stale_lock(&path) && started.elapsed() < wait {
+                continue;
+            }
+            if started.elapsed() >= wait {
+                if !busy {
+                    // Still denied after the whole wait: a real access problem, so say so.
+                    return Err(io_error(&path, err));
+                }
+                return Err(LifecycleError::InvalidInput {
+                    message: format!("another adrkeep command holds '{}'", path.display()),
+                    hint: "Wait for it to finish. A lock left by a process that died is cleared after 60 seconds.".to_string(),
+                });
+            }
+            thread::sleep(POLL);
         }
     }
+}
+
+fn io_error(path: &Path, source: std::io::Error) -> LifecycleError {
+    LifecycleError::Io {
+        path: path.display().to_string(),
+        source,
+    }
+}
+
+fn is_delete_pending(err: &std::io::Error) -> bool {
+    cfg!(windows) && err.kind() == ErrorKind::PermissionDenied
 }
 
 /// Age of the file at `path`, or `None` when it is gone or its time is unreadable.
@@ -112,6 +123,27 @@ impl Drop for RecordsLock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_records_dir_fails_at_once_with_the_io_error() {
+        let dir = tempfile::TempDir::new().expect("tmp");
+        let started = Instant::now();
+        let err = RecordsLock::acquire_within(&dir.path().join("absent"), Duration::from_secs(5))
+            .expect_err("no directory");
+        assert!(matches!(err, LifecycleError::Io { .. }), "{err:?}");
+        assert!(started.elapsed() < Duration::from_secs(1));
+        assert!(!is_delete_pending(&std::io::Error::from(
+            ErrorKind::NotFound
+        )));
+    }
+
+    #[test]
+    fn held_lock_times_out_even_when_the_wait_is_zero() {
+        let dir = tempfile::TempDir::new().expect("tmp");
+        let _held = RecordsLock::acquire(dir.path()).expect("first");
+        let err = RecordsLock::acquire_within(dir.path(), Duration::ZERO).expect_err("busy");
+        assert!(err.to_string().contains("holds"), "{err}");
+    }
 
     #[test]
     fn second_acquire_waits_then_fails_and_release_frees_it() {
