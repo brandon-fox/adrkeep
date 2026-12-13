@@ -14,7 +14,7 @@ Usage: adrkeep [OPTIONS] <COMMAND>
 
 Commands:
   capabilities      Discover CLI commands, audit rules, and resolved configuration
-  schema            Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit|release|graph)
+  schema            Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit|release|graph|impact)
   config            Inspect or mutate repository configuration (list | get KEY | set KEY VALUE)
   inspect           Parse and inspect a single ADR record by numeric ID, slug, or file path
   list              Discover and list ADR records in the configured records directory
@@ -81,7 +81,7 @@ Options:
 ### `adrkeep schema`
 
 ```text
-Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit|release|graph)
+Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit|release|graph|impact)
 
 Usage: adrkeep schema [OPTIONS] <NAME>
 
@@ -125,6 +125,7 @@ Arguments:
   <TARGET>  Numeric ID (e.g. 0042 or 42), filename stem, or file path
 
 Options:
+      --impact                     Show governed files, citing source comments and the governing successor (experimental)
       --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json

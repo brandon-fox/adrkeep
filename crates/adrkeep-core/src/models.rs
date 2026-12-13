@@ -707,6 +707,7 @@ const SURFACE_TIERS: &[(&str, SupportTier)] = &[
     ("the `--json` envelope", SupportTier::Supported),
     ("the pre-commit hooks", SupportTier::Supported),
     ("`init --agents`", SupportTier::Experimental),
+    ("`inspect --impact`", SupportTier::Experimental),
     ("SARIF output", SupportTier::Deferred),
     ("fleet aggregation", SupportTier::Deferred),
     (

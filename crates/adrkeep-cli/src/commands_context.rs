@@ -1,8 +1,11 @@
 //! Handler for the `adr context` scoped ADR and guardrail query subcommand.
 
+use std::path::Path;
 use std::process::ExitCode;
 
+use adrkeep_core::config::ResolvedConfig;
 use adrkeep_core::context::{resolve_context, ContextQuery};
+use adrkeep_core::impact::{inspect_impact, ImpactReport};
 use adrkeep_core::lifecycle::LifecycleError;
 use adrkeep_core::lineage::{load_graph, normalize_id, LineageGraph};
 use adrkeep_core::models::{CliEnvelope, ContextBundle};
@@ -137,4 +140,70 @@ fn build_graph(ctx: CmdContext<'_>, focus: Option<&str>) -> Result<LineageGraph,
         });
     }
     Ok(graph.neighbourhood(&id))
+}
+
+/// Executes `adrkeep inspect <target> --impact` for an already resolved record path.
+pub(crate) fn run_impact(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    record_path: &Path,
+    json_mode: bool,
+) -> ExitCode {
+    match inspect_impact(repo_root, cfg, record_path) {
+        Ok(report) => {
+            if json_mode {
+                print_json_envelope(&CliEnvelope::success("inspect", report));
+            } else {
+                print!("{}", terminal_safe(&render_impact(&report)));
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => emit_diagnostics(
+            "inspect",
+            err.exit_code(),
+            json_mode,
+            vec![err.to_diagnostic()],
+        ),
+    }
+}
+
+fn render_impact(report: &ImpactReport) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "{} | {} | {}",
+        report.id,
+        report.status.as_str(),
+        report.title
+    );
+    if let Some(ref gov) = report.governed_by {
+        let _ = writeln!(
+            out,
+            "Governed now by {} ({}): {} [{}]",
+            gov.id,
+            gov.status.as_str(),
+            gov.title,
+            gov.path
+        );
+    }
+    for g in &report.globs {
+        let _ = writeln!(out, "affects {} -> {} file(s)", g.glob, g.matched_files);
+        for f in &g.files {
+            let _ = writeln!(out, "  {f}");
+        }
+        if g.matched_files > g.files.len() {
+            let _ = writeln!(out, "  ... {} more", g.matched_files - g.files.len());
+        }
+    }
+    for c in &report.citations {
+        let _ = writeln!(out, "cited by {}:{}", c.path, c.line);
+    }
+    for path in &report.unreadable {
+        let _ = writeln!(out, "not scanned (unreadable): {path}");
+    }
+    if report.globs.is_empty() && report.citations.is_empty() {
+        out.push_str("No affects globs and no citing source comments.\n");
+    }
+    out
 }

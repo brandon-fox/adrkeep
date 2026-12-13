@@ -286,6 +286,13 @@ fn lifecycle_commands_conform_to_envelope_and_lifecycle_result_schemas() {
         .expect("edges")
         .iter()
         .any(|e| e["relation"] == "supersedes" && e["to"] == "0002"));
+
+    let impact_schema = load_schema("impact.schema.json");
+    let (ok, env) = run_adr_json(&["--repo-root", root, "inspect", "0002", "--impact", "--json"]);
+    assert!(ok, "inspect --impact failed: {env}");
+    validate_against_schema(&env, &envelope_schema, "$");
+    validate_against_schema(&env["data"], &impact_schema, "$.data");
+    assert_eq!(env["data"]["governed_by"]["status"], "accepted");
 }
 
 #[test]
