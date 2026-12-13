@@ -125,12 +125,12 @@ Feature: Milestone M3 3-tier sandboxed templates, code audits, and reporters
 
   Scenario: Repo scan detects ADR010 dead globs and ADR011 stale code references under GitHub reporter
     Given an initialized v2 repository
-    And file "docs/adr/0001-legacy-auth.md" containing:
+    And file "docs/adr/0002-legacy-auth.md" containing:
       """
       ---
       status: superseded
       date: 2025-10-01
-      superseded_by: "0002"
+      superseded_by: "0003"
       ---
 
       # Legacy Auth
@@ -147,13 +147,13 @@ Feature: Milestone M3 3-tier sandboxed templates, code audits, and reporters
 
       Replaced by OAuth2.
       """
-    And file "docs/adr/0002-oauth2-auth.md" containing:
+    And file "docs/adr/0003-oauth2-auth.md" containing:
       """
       ---
       status: accepted
       date: 2026-01-10
       supersedes:
-        - "0001"
+        - "0002"
       affects:
         - "does/not/exist/**"
       ---
@@ -174,7 +174,7 @@ Feature: Milestone M3 3-tier sandboxed templates, code audits, and reporters
       """
     And file "src/payments.rs" containing:
       """
-      // Uses fallback described in ADR-0001
+      // Uses fallback described in ADR-0002
       pub fn charge() {}
       """
     When I run "adrkeep audit --format github"
@@ -187,7 +187,7 @@ Feature: Milestone M3 3-tier sandboxed templates, code audits, and reporters
 
   Scenario: adrkeep audit --fix repairs ADR002 filename-slug drift cleanly
     Given an initialized v2 repository
-    And file "docs/adr/0001-wrong-slug.md" containing:
+    And file "docs/adr/0002-wrong-slug.md" containing:
       """
       ---
       status: accepted
@@ -210,12 +210,12 @@ Feature: Milestone M3 3-tier sandboxed templates, code audits, and reporters
       """
     When I run "adrkeep audit --format json"
     Then the command exits with code 1
-    And findings contain "ADR002" for ADR "0001"
+    And findings contain "ADR002" for ADR "0002"
     When I run "adrkeep audit --fix --format json"
     Then the command exits with code 0
     And JSON path "ok" equals boolean true
-    And file "docs/adr/0001-use-postgresql-storage.md" exists
-    And file "docs/adr/0001-wrong-slug.md" does not exist
+    And file "docs/adr/0002-use-postgresql-storage.md" exists
+    And file "docs/adr/0002-wrong-slug.md" does not exist
 
   Scenario: Repo scan excludes openspec living specs and deltas from ADR011 stale citation warnings
     Given an initialized v2 repository

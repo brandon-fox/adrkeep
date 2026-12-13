@@ -13,7 +13,7 @@ use adrkeep_core::config::ResolvedConfig;
 use adrkeep_core::git::{GitClient, GitError};
 use adrkeep_core::lifecycle::{
     build_index_report, deprecate_adr, init_repo, propose_adr, supersede_adr, sync_filenames,
-    sync_filenames_for, transition_proposed, DraftInput, LifecycleError,
+    sync_filenames_for, transition_proposed, validate_proposal, DraftInput, LifecycleError,
 };
 use adrkeep_core::models::{
     AdrStatus, AuditSeverity, CliEnvelope, Diagnostic, FormatVersion, InvocationPersona,
@@ -21,6 +21,7 @@ use adrkeep_core::models::{
 };
 use adrkeep_core::slug::slugify;
 use adrkeep_core::templates::resolve_archetype;
+use adrkeep_core::text::terminal_safe;
 use clap::Args;
 
 #[derive(Debug, Clone, Copy)]
@@ -84,14 +85,16 @@ pub(crate) fn emit_diagnostics(
         print_json_envelope(&env);
     } else {
         for diag in diagnostics {
-            match (diag.file_path, diag.line_start) {
+            let message = terminal_safe(&diag.message);
+            let file_path = diag.file_path.as_deref().map(terminal_safe);
+            match (file_path, diag.line_start) {
                 (Some(path), Some(line)) => {
-                    eprintln!("error [{}] {path}:{line}: {}", diag.code, diag.message);
+                    eprintln!("error [{}] {path}:{line}: {message}", diag.code);
                 }
                 (Some(path), None) => {
-                    eprintln!("error [{}] {path}: {}", diag.code, diag.message);
+                    eprintln!("error [{}] {path}: {message}", diag.code);
                 }
-                _ => eprintln!("error [{}]: {}", diag.code, diag.message),
+                _ => eprintln!("error [{}]: {message}", diag.code),
             }
         }
     }
@@ -132,14 +135,14 @@ fn emit_lifecycle_result(
             if json_mode {
                 print_json_envelope(&CliEnvelope::success(command, rep));
             } else if let Some(ref output) = rep.output {
-                println!("{output}");
+                println!("{}", terminal_safe(output));
             } else if let Some(ref rec) = rep.primary_record {
                 let id_display = rec.numeric_id.as_deref().unwrap_or("XXXX");
                 println!(
                     "{}: {id_display} ({}) -> {}",
                     rep.action,
                     rec.frontmatter.status.as_str(),
-                    rec.file_path
+                    terminal_safe(&rec.file_path)
                 );
             } else {
                 println!(
@@ -208,16 +211,25 @@ fn apply_git_workflow(
         return Ok(());
     }
 
+    if opts.commit && opts.no_stage {
+        // `git commit --only <paths>` always records the working tree, so `--no-stage`
+        // cannot keep unstaged edits out of the commit.
+        return Err(LifecycleError::InvalidInput {
+            message: "--commit cannot be combined with --no-stage".to_string(),
+            hint: "Drop --no-stage to commit the ADR files, or drop --commit and commit them yourself."
+                .to_string(),
+        });
+    }
     let should_stage =
         (ctx.persona == InvocationPersona::GitAdr || opts.stage || opts.commit) && !opts.no_stage;
+    let targets: Vec<PathBuf> = report
+        .affected_files
+        .iter()
+        .chain(report.removed_files.iter())
+        .map(PathBuf::from)
+        .collect();
+    let refs: Vec<&Path> = targets.iter().map(PathBuf::as_path).collect();
     if should_stage {
-        let targets: Vec<PathBuf> = report
-            .affected_files
-            .iter()
-            .chain(report.removed_files.iter())
-            .map(PathBuf::from)
-            .collect();
-        let refs: Vec<&Path> = targets.iter().map(PathBuf::as_path).collect();
         git.stage_paths(&refs)?;
     }
 
@@ -229,7 +241,7 @@ fn apply_git_workflow(
             }
             None => format!("docs(adr): {}", report.action),
         };
-        let sha = git.commit(&subject)?;
+        let sha = git.commit_paths(&subject, &refs)?;
         report.git_commit = Some(sha);
     }
 
@@ -400,6 +412,9 @@ pub(crate) struct ProposeMetaArgs {
     /// Archetype name (e.g. default, legacy-madr2, or a repo-local archetype)
     #[arg(long = "type", visible_alias = "archetype")]
     pub(crate) archetype: Option<String>,
+    /// Template the record chooses (with `--type template-decision`; see `templates list`)
+    #[arg(long)]
+    pub(crate) template: Option<String>,
     /// ISO-8601 review_after expiry date (YYYY-MM-DD)
     #[arg(long)]
     pub(crate) review_after: Option<String>,
@@ -437,6 +452,9 @@ pub(crate) fn run_propose(
     if meta.archetype.is_some() {
         loaded.draft.archetype = meta.archetype;
     }
+    if meta.template.is_some() {
+        loaded.draft.template = meta.template;
+    }
     if meta.review_after.is_some() {
         loaded.draft.review_after = meta.review_after;
     }
@@ -458,6 +476,11 @@ pub(crate) fn run_propose(
         joined
     } else if let Some(t) = loaded.title {
         t
+    } else if let (Some("template-decision"), Some(name)) = (
+        loaded.draft.archetype.as_deref(),
+        loaded.draft.template.as_deref(),
+    ) {
+        format!("Use {name} as the ADR template")
     } else {
         return emit_lifecycle_result(
             "propose",
@@ -475,6 +498,9 @@ pub(crate) fn run_propose(
         Err(err) => return emit_lifecycle_result("propose", ctx.json_mode, Err(err)),
     };
 
+    if let Err(err) = validate_proposal(&title, &loaded.draft) {
+        return emit_lifecycle_result("propose", ctx.json_mode, Err(err));
+    }
     let should_branch = !opts.no_branch
         && (opts.branch || (ctx.persona == InvocationPersona::GitAdr && inside_git));
     let mut prechecked_branch = None;
@@ -547,6 +573,39 @@ pub(crate) fn run_supersede(
     finish_git_lifecycle(ctx, "supersede", opts, None, result)
 }
 
+/// `commit` only ever stages ADR files: each path must be a plain relative path (from the
+/// repository root, `./` allowed) to `records_dir` or a file or folder inside it.
+fn ensure_inside_records_dir(ctx: CmdContext<'_>, path: &Path) -> Result<(), LifecycleError> {
+    use std::path::Component;
+    let rel = path.strip_prefix(ctx.repo_root).unwrap_or(path);
+    let without_cur_dir = |p: &Path| -> Option<PathBuf> {
+        p.components()
+            .filter(|c| !matches!(c, Component::CurDir))
+            .map(|c| match c {
+                Component::Normal(part) => Some(part),
+                _ => None,
+            })
+            .collect()
+    };
+    let records_dir = without_cur_dir(Path::new(&ctx.cfg.records_dir));
+    let inside = match (without_cur_dir(rel), records_dir) {
+        (Some(rel), Some(dir)) => rel.starts_with(&dir),
+        _ => false,
+    };
+    if inside {
+        return Ok(());
+    }
+    Err(LifecycleError::InvalidInput {
+        message: format!(
+            "refusing to commit '{}': not a path inside records_dir '{}'",
+            path.display(),
+            ctx.cfg.records_dir
+        ),
+        hint: "Pass ADR file paths relative to the repository root, e.g. docs/adr/0001-x.md."
+            .to_string(),
+    })
+}
+
 pub(crate) fn run_commit(
     ctx: CmdContext<'_>,
     action: &str,
@@ -567,11 +626,14 @@ pub(crate) fn run_commit(
     let git = GitClient::new(ctx.repo_root);
     let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
     let result = (|| -> Result<LifecycleReport, LifecycleError> {
+        for path in &refs {
+            ensure_inside_records_dir(ctx, path)?;
+        }
         git.stage_paths(&refs)?;
         let msg = message
             .map(ToString::to_string)
             .unwrap_or_else(|| format!("docs(adr): {action}"));
-        let sha = git.commit(&msg)?;
+        let sha = git.commit_paths(&msg, &refs)?;
         Ok(LifecycleReport {
             action: "commit".to_string(),
             records_dir: ctx.cfg.records_dir.clone(),

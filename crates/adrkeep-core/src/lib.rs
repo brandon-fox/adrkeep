@@ -70,3 +70,4 @@ pub mod schemas;
 pub mod slug;
 /// 3-tier sandboxed `minijinja` template resolver and declarative `schema.yaml` contracts.
 pub mod templates;
+pub mod text;

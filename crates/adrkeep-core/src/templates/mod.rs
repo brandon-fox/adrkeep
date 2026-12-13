@@ -112,6 +112,8 @@ pub struct TemplateRenderContext {
     pub options: Vec<String>,
     /// Decision drivers (MADR `## Decision Drivers`); the section is omitted when empty.
     pub drivers: Vec<String>,
+    /// Archetype chosen by a `template-decision` record (frontmatter `template:`).
+    pub template: Option<String>,
 }
 
 /// Errors raised when resolving, parsing `schema.yaml`, or rendering an archetype.
@@ -327,6 +329,7 @@ pub fn render_archetype(
         consequences => ctx.consequences.clone(),
         options => ctx.options.clone(),
         drivers => ctx.drivers.clone(),
+        template => ctx.template.clone(),
     );
     let mut rendered = tmpl.render(mj_ctx).map_err(|err| TemplateError::Render {
         archetype: arch.name.clone(),
@@ -361,6 +364,7 @@ mod tests {
             consequences: "Minor CPU overhead on verify.".to_string(),
             options: vec!["Adopt AEAD".to_string(), "Keep plain JWTs".to_string()],
             drivers: vec!["Token theft risk".to_string()],
+            template: Some("madr-4".to_string()),
         }
     }
 

@@ -58,10 +58,10 @@ $ adrkeep propose "Use PostgreSQL for Primary Storage"
 propose: XXXX (proposed) -> docs/adr/XXXX-use-postgresql-for-primary-storage.md
 
 $ adrkeep accept
-accept: 0001 (accepted) -> docs/adr/0001-use-postgresql-for-primary-storage.md
+accept: 0002 (accepted) -> docs/adr/0002-use-postgresql-for-primary-storage.md
 
 $ adrkeep audit
-OK: audited 2 ADR record(s) and 0 source file(s) with 0 errors and 0 warnings (0 grandfathered).
+OK: audited 3 ADR record(s) and 0 source file(s) with 0 errors and 0 warnings (0 grandfathered).
 
 ```
 

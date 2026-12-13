@@ -26,8 +26,6 @@ Template resolution MUST run in an isolated `minijinja::Environment` with `set_f
 
 ### Requirement: Schema, placeholder, TTL, and pre-merge rules
 
-> **v0.1 tier:** the rules are supported. The scenario below uses SARIF output and the `security-waiver` archetype, which are deferred, so it is non-normative for v0.1.
-
 `adrkeep audit` MUST enforce `ADR004` (`schema.yaml` keys, `max_ttl_days` bound `I5`, required `##` headings), `ADR005` (placeholders outside code fences), `ADR007` (stale proposals), `ADR008` (expired `review_after`), and `ADR006` (`--pre-merge` rejection of `proposed`/`XXXX-*` drafts).
 
 #### Scenario: Expired security waiver exceeding max_ttl_days reports ADR004 and ADR008
@@ -85,3 +83,17 @@ The binary MUST embed `madr-2` (MADR 2.1.2 full), `madr-3` (MADR 3.0.0), `madr-4
 #### Scenario: Missing records directory fails the gate
 - **WHEN** `.adr.toml` sets `records_dir = "docs/adr"`, the folder does not exist, and `adrkeep audit --pre-merge --format json` runs
 - **THEN** it exits `2` with diagnostic `CONFIG_ERROR`, while `adrkeep audit --compat-pyadr` exits `0`
+
+### Requirement: Slug drift ignores numbered H1 prefixes
+`ADR002` slug drift and `sync` MUST treat a filename slug as matching when it equals the title slug with or without a leading `ADR-NNNN:` or `N.` prefix, and `sync` SHALL rename toward the unprefixed slug.
+
+#### Scenario: Prefixed H1 is not drift
+- **WHEN** `0001-use-x.md` has `# ADR-0001: Use X` and `0002-use-y.md` has `# 2. Use Y`
+- **THEN** `adrkeep audit` reports no `ADR002` and `adrkeep sync` renames nothing
+
+### Requirement: MADR 2 one-sided supersession
+`ADR009` MUST NOT report asymmetry when the successor is a Format v1 record without a `Supersedes` back-link, matching pyadr; a Format v2 successor MUST still list the old record in `supersedes`.
+
+#### Scenario: pyadr-style supersession passes
+- **WHEN** v1 `0001` has `* Status: superseded by [ADR-0002](0002-new-way.md)` and v1 `0002` has no back-link
+- **THEN** `adrkeep audit` and `pyadr check-adr-repo` exit `0`

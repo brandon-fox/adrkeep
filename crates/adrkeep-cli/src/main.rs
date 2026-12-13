@@ -25,6 +25,7 @@ use adrkeep_core::models::{
 };
 use adrkeep_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_target};
 use adrkeep_core::schemas::SchemaKind;
+use adrkeep_core::text::terminal_safe;
 use clap::{Parser, Subcommand};
 
 use commands_audit::{run_audit_cmd, run_templates_list, run_templates_show, AuditCliFlags};
@@ -555,7 +556,7 @@ fn run_inspect(repo_root: &Path, cfg: &ResolvedConfig, target: &str, json_mode: 
                     record.frontmatter.status.as_str(),
                     record.frontmatter.date,
                     record.format_version,
-                    record.title
+                    terminal_safe(&record.title)
                 );
             }
             ExitCode::SUCCESS
@@ -653,7 +654,7 @@ fn run_list(
                 "{id_display} | {:10} | {} | {}",
                 rec.frontmatter.status.as_str(),
                 rec.frontmatter.date,
-                rec.title
+                terminal_safe(&rec.title)
             );
         }
     }

@@ -24,6 +24,8 @@ erDiagram
         string superseded_by "optional"
         string[] relates_to
         string deprecation_reason "optional"
+        string decides "optional"
+        string template "optional"
     }
     AdrSection {
         int heading_level

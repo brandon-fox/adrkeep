@@ -24,6 +24,19 @@ MADR's bare variants are not shipped: their empty sections would fail the audit'
 
 Pick the project template when creating the repository with `adrkeep init --template <name>`, which records it as `default_archetype` (an unknown name exits `2` before any file is written).
 
+### The template is an ADR
+
+`adrkeep init` (Format v2) writes two accepted records: `0000` records the decision to use ADRs, and `0001` records the template you chose (`decides: template`, `template: <name>`). A repository that already has records is never renumbered, so it gets no `0001` until you propose one. The `pyadr` persona keeps pyadr's own output.
+
+To change the template, propose it as a decision and accept it:
+
+```bash
+adrkeep propose --type template-decision --template madr-4-minimal
+adrkeep accept
+```
+
+Accepting supersedes the previous template record and then updates `default_archetype` in `.adr.toml`. Each file is written atomically, but the three writes are not one transaction. If a run is interrupted, run `adrkeep accept` again to finish the switch.
+
 Choose one explicitly with `adrkeep propose "Title" --type <archetype>`, or set `default_archetype` in [Configuration](../getting-started/configuration.md).
 
 Inspect what is installed and which tier each archetype resolves from:

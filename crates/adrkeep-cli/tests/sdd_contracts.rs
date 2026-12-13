@@ -235,7 +235,7 @@ fn lifecycle_commands_conform_to_envelope_and_lifecycle_result_schemas() {
             "--repo-root",
             root,
             "supersede",
-            "0001",
+            "0002",
             "XXXX-use-wal-mode",
             "--accept",
             "--json",
@@ -454,12 +454,12 @@ fn context_json_conforms_to_envelope_and_context_bundle_schemas() {
 
     let active = ctx_env["data"]["active_decisions"].as_array().unwrap();
     assert_eq!(active.len(), 1);
-    assert_eq!(active[0]["id"], "0001");
+    assert_eq!(active[0]["id"], "0002");
     assert_eq!(active[0]["status"], "accepted");
 
     let dnf = ctx_env["data"]["do_not_follow"].as_array().unwrap();
     assert_eq!(dnf.len(), 1);
-    assert_eq!(dnf[0]["id"], "0002");
+    assert_eq!(dnf[0]["id"], "0003");
     assert_eq!(dnf[0]["status"], "rejected");
 }
 

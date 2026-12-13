@@ -91,3 +91,9 @@ def _(world, n, needle):
 def _(world):
     errors = [r for r in responses(world) if r["result"].get("isError")]
     assert not errors, errors
+
+
+@then(P("MCP response {n:d} is a JSON-RPC error {code:d} mentioning {needle:q}"))
+def _(world, n, code, needle):
+    resp = responses(world)[n - 1]
+    assert resp["error"]["code"] == code and needle in resp["error"]["message"], resp

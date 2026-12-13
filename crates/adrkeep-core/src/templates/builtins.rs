@@ -6,7 +6,10 @@
 
 use crate::models::FormatVersion;
 
-use super::schema::{default_forbidden_placeholders, ArchetypeSchema, SectionConstraint};
+use super::schema::{
+    default_forbidden_placeholders, ArchetypeSchema, FieldType, FrontmatterFieldConstraint,
+    SectionConstraint,
+};
 
 /// Embedded built-in archetype template and its companion [`ArchetypeSchema`].
 #[derive(Debug, Clone)]
@@ -22,6 +25,15 @@ fn sec(heading: &str, aliases: &[&str]) -> SectionConstraint {
         heading: heading.to_string(),
         required: true,
         aliases: aliases.iter().map(|s| (*s).to_string()).collect(),
+    }
+}
+
+fn fm(key: &str, field_type: FieldType, min_items: Option<usize>) -> FrontmatterFieldConstraint {
+    FrontmatterFieldConstraint {
+        key: key.to_string(),
+        field_type,
+        required: true,
+        min_items,
     }
 }
 
@@ -65,6 +77,39 @@ const TPL_DEFAULT: &str = "\
 status: {{ status }}
 date: {{ date }}
 archetype: {{ archetype }}
+{% if owners %}owners:
+{% for o in owners %}  - {{ o | tojson }}
+{% endfor %}{% endif %}{% if deciders %}deciders:
+{% for d in deciders %}  - {{ d | tojson }}
+{% endfor %}{% endif %}{% if tags %}tags:
+{% for t in tags %}  - {{ t | tojson }}
+{% endfor %}{% endif %}{% if affects %}affects:
+{% for a in affects %}  - {{ a | tojson }}
+{% endfor %}{% endif %}{% if review_after %}review_after: {{ review_after }}
+{% endif %}---
+
+# {{ title }}
+
+## Context
+
+{{ context }}
+
+## Decision
+
+{{ decision }}
+
+## Consequences
+
+{{ consequences }}
+";
+
+const TPL_TEMPLATE_DECISION: &str = "\
+---
+status: {{ status }}
+date: {{ date }}
+archetype: {{ archetype }}
+decides: template
+template: {{ template }}
 {% if owners %}owners:
 {% for o in owners %}  - {{ o | tojson }}
 {% endfor %}{% endif %}{% if deciders %}deciders:
@@ -319,6 +364,18 @@ pub fn all_builtins() -> Vec<BuiltinArchetype> {
             format: FormatVersion::V2Frontmatter,
             template_j2: TPL_MADR4_MINIMAL,
             schema: madr_schema("MADR 4.0.0 minimal template", madr_sections(true)),
+        },
+        BuiltinArchetype {
+            name: "template-decision",
+            format: FormatVersion::V2Frontmatter,
+            template_j2: TPL_TEMPLATE_DECISION,
+            schema: ArchetypeSchema {
+                required_frontmatter: vec![fm("template", FieldType::String, None)],
+                ..schema_with(
+                    "Records the ADR template in force (decides: template)",
+                    std_sections(),
+                )
+            },
         },
     ]
 }

@@ -169,6 +169,12 @@ pub struct AdrFrontmatter {
     pub relates_to: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deprecation_reason: Option<String>,
+    /// Names the project-level fact this record decides (only `template` is defined).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decides: Option<String>,
+    /// Archetype name chosen by a record with `decides: template`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<String>,
 }
 
 fn default_archetype_name() -> String {
