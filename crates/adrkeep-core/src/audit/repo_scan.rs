@@ -272,4 +272,20 @@ mod tests {
         ));
         assert!(is_source_file_for_citations("docs/SPEC.md", "docs/adr"));
     }
+
+    // Issue #95: dot-files are scanned like any source, except adrkeep's own config.
+    #[test]
+    fn citation_scan_reads_dot_files_but_not_adrkeep_config() {
+        assert!(is_source_file_for_citations(
+            ".github/workflows/ci.yml",
+            "docs/adr"
+        ));
+        assert!(is_source_file_for_citations(
+            ".pre-commit-config.yaml",
+            "docs/adr"
+        ));
+        assert!(!is_source_file_for_citations(".adr.toml", "docs/adr"));
+        assert!(!is_source_file_for_citations(".adr", "docs/adr"));
+        assert!(is_source_file_for_citations("sub/.adr.toml", "docs/adr"));
+    }
 }

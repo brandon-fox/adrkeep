@@ -24,17 +24,11 @@ jobs:
           persist-credentials: false
       - name: README links are absolute (PyPI renders README with no repo base)
         run: python3 scripts/check_pypi_readme.py
-      - name: Install lychee (hash-pinned release binary; no third-party action)
-        env:
-          LYCHEE_VERSION: "0.24.2"
-          LYCHEE_SHA256: 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
-        run: |
-          asset="lychee-x86_64-unknown-linux-gnu"
-          curl --proto "=https" --tlsv1.2 -fsSL -o "$RUNNER_TEMP/lychee.tgz" \
-            "https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}/${asset}.tar.gz"
-          echo "${LYCHEE_SHA256}  $RUNNER_TEMP/lychee.tgz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/lychee.tgz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/${asset}" >> "$GITHUB_PATH"
+      # lychee version and checksum come from mise.toml / mise.lock (ADR-0013).
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: "2026.12.7" # signature-verified by the action
+          install_args: "lychee"
       - name: All links resolve
         env:
           GITHUB_TOKEN: ${{ github.token }}

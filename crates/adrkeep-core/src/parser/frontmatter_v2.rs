@@ -270,7 +270,7 @@ pub(crate) fn deserialize_frontmatter(
 ) -> Result<AdrFrontmatter, ParseError> {
     let yaml_error = |err: serde_yaml::Error| {
         let line = err.location().map_or(split.yaml_start_line, |loc| {
-            split.yaml_start_line + loc.line()
+            split.yaml_start_line + loc.line().saturating_sub(1)
         });
         ParseError::adr003(
             file_path,
@@ -281,8 +281,13 @@ pub(crate) fn deserialize_frontmatter(
     };
     let mut value: serde_yaml::Value =
         serde_yaml::from_str(split.yaml_slice).map_err(yaml_error)?;
+    let original = value.clone();
     if let serde_yaml::Value::Mapping(ref mut mapping) = value {
         normalize_status(mapping, split, file_path)?;
+    }
+    if value == original {
+        // Nothing to rewrite: deserialize from the text so errors keep the field's own line.
+        return serde_yaml::from_str(split.yaml_slice).map_err(yaml_error);
     }
     serde_yaml::from_value(value).map_err(yaml_error)
 }
@@ -338,6 +343,17 @@ fn finish_v2_record(
 mod tests {
     use super::*;
     use crate::models::AdrStatus;
+
+    // A bad field keeps its own line when the status needs no rewriting.
+    #[test]
+    fn typed_error_points_at_the_offending_field() {
+        let doc = "---\nstatus: accepted\ndate: 2026-12-11\nsupersedes: 7\n---\n\n# Bad\n";
+        let err = parse_v2_record(doc, "docs/adr/0002-bad.md").expect_err("bad supersedes");
+        let ParseError::Adr003 { line_start, .. } = err else {
+            panic!("expected ADR003, got {err}");
+        };
+        assert_eq!(line_start, 4, "{err}");
+    }
 
     // Issue #74: hostile nesting or size is refused before the YAML parser runs.
     #[test]

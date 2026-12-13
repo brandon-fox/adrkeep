@@ -25,7 +25,7 @@ NONE = ()
 
 # (patterns, groups to run). `*` matches across `/`.
 RULES = (
-    # The CI definition itself: prove every job still works.
+    # The CI definition itself and its tool pins: prove every job still works.
     (
         (
             ".github/workflows/ci.yml",
@@ -37,6 +37,8 @@ RULES = (
             ".github/workflows/docs.yml",
             "scripts/ci_changes.py",
             "tests/ci/*",
+            "mise.toml",
+            "mise.lock",
         ),
         ALL,
     ),

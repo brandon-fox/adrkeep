@@ -627,16 +627,14 @@ fn infer_repo_format(
     FormatVersion::V2Frontmatter
 }
 
-/// Renders and creates a new `proposed` ADR (`XXXX-<slug>.md` or sequential `NNNN-<slug>.md`).
+/// Checks a proposal's title and draft text, returning the trimmed title and its filename slug.
 ///
-/// Refreshes `index.md` automatically if one already exists in `<records_dir>`.
-pub fn propose_adr(
-    repo_root: &Path,
-    cfg: &ResolvedConfig,
-    title: &str,
+/// Callers that act before writing (such as cutting a branch) run this first so a rejected
+/// proposal changes nothing.
+pub fn validate_proposal<'a>(
+    title: &'a str,
     draft: &DraftInput,
-    format_override: Option<FormatVersion>,
-) -> Result<LifecycleReport, LifecycleError> {
+) -> Result<(&'a str, String), LifecycleError> {
     let trimmed_title = title.trim();
     validate_single_line("title", trimmed_title)?;
     validate_draft_input(draft)?;
@@ -647,6 +645,20 @@ pub fn propose_adr(
             hint: "Provide a descriptive ADR title containing alphanumeric words.".to_string(),
         });
     }
+    Ok((trimmed_title, slug))
+}
+
+/// Renders and creates a new `proposed` ADR (`XXXX-<slug>.md` or sequential `NNNN-<slug>.md`).
+///
+/// Refreshes `index.md` automatically if one already exists in `<records_dir>`.
+pub fn propose_adr(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    title: &str,
+    draft: &DraftInput,
+    format_override: Option<FormatVersion>,
+) -> Result<LifecycleReport, LifecycleError> {
+    let (trimmed_title, slug) = validate_proposal(title, draft)?;
 
     let records_dir = repo_root.join(&cfg.records_dir);
     fs::create_dir_all(&records_dir).map_err(|source| LifecycleError::Io {
