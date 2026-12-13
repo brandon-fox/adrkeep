@@ -31,7 +31,6 @@ use crate::parser::writer::{
     MutationPatch,
 };
 use crate::parser::{discover_adr_files, parse_adr_file, resolve_adr_target, ParseError};
-use crate::slug::slugify;
 use crate::templates::{render_archetype, resolve_archetype, TemplateError, TemplateRenderContext};
 
 use dag::SupersessionGraph;
