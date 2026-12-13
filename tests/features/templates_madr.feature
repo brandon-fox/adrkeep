@@ -11,8 +11,8 @@ Feature: Configurable ADR template with MADR 2, 3 and 4 archetypes
     And the file ".adr.toml" contains "madr-4-minimal"
     When I invoke the "adrkeep" entrypoint with args "templates list --json"
     Then the command exits with code 0
-    And JSON path "data.6.name" equals string "madr-4-minimal"
-    And JSON path "data.6.active" equals boolean true
+    And JSON path "data.5.name" equals string "madr-4-minimal"
+    And JSON path "data.5.active" equals boolean true
     And JSON path "data.1.active" equals boolean false
 
   Scenario: Init with an unknown template fails before writing any file
@@ -90,30 +90,3 @@ Feature: Configurable ADR template with MADR 2, 3 and 4 archetypes
     When I run "adrkeep audit --format json"
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR005"
-
-  Scenario: Migrating MADR 2.1.2 records leaves the audit clean
-    Given an isolated repository directory with file "docs/adr/0001-use-mysql.md" containing:
-      """
-      # Use MySQL
-
-      * Status: accepted
-      * Deciders: Alice
-      * Date: 2026-02-15
-
-      ## Context and Problem Statement
-
-      We need a store.
-
-      ## Decision Outcome
-
-      Chosen option: "MySQL", because it fits.
-
-      ### Positive Consequences
-
-      * Familiar to the team
-      """
-    When I invoke the "adrkeep" entrypoint with args "migrate --all --json"
-    Then the command exits with code 0
-    And ADR "0001" has status "accepted" and frontmatter "archetype" equal to "madr-2"
-    When I run "adrkeep audit --deny-warnings --format json"
-    Then the command exits with code 0

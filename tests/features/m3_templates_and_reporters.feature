@@ -4,7 +4,7 @@ Feature: Milestone M3 3-tier sandboxed templates, code audits, and reporters
   As a platform engineer and CI pipeline maintainer
   I want adrkeep propose --type, adrkeep templates, adrkeep audit --fix, and GitHub reporters to enforce team standards
 
-  Scenario: 3-tier repo-local template override renders via propose and security-waiver enforces 180-day TTL
+  Scenario: 3-tier repo-local template override renders via propose and a repo-local waiver enforces 180-day TTL
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "init --format v2 --json"
     Then the command exits with code 0
@@ -48,12 +48,54 @@ Feature: Milestone M3 3-tier sandboxed templates, code audits, and reporters
     When I invoke the "adrkeep" entrypoint with args "propose 'Adopt QUIC' --type custom-rfc --json"
     Then the command exits with code 0
     And file "docs/adr/XXXX-adopt-quic.md" exists
-    Given file "docs/adr/0002-tls-waiver.md" containing:
+    Given file "docs/adr/.templates/waiver/schema.yaml" containing:
+      """
+      max_ttl_days: 180
+      required_frontmatter:
+        - key: owners
+          field_type: list_str
+          min_items: 1
+        - key: review_after
+          field_type: date
+      required_sections:
+        - heading: Context
+        - heading: Decision
+        - heading: Consequences
+        - heading: Security Risk & Mitigations
+      """
+    And file "docs/adr/.templates/waiver/template.md.j2" containing:
+      """
+      ---
+      status: {{ status }}
+      date: {{ date }}
+      archetype: waiver
+      review_after: {{ review_after }}
+      ---
+
+      # {{ title }}
+
+      ## Context
+
+      {{ context }}
+
+      ## Decision
+
+      {{ decision }}
+
+      ## Consequences
+
+      {{ consequences }}
+
+      ## Security Risk & Mitigations
+
+      Document residual risk before expiry.
+      """
+    And file "docs/adr/0002-tls-waiver.md" containing:
       """
       ---
       status: accepted
       date: 2026-01-01
-      archetype: security-waiver
+      archetype: waiver
       review_after: 2026-12-01
       owners:
         - "@security-team"

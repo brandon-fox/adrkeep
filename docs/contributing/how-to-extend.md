@@ -15,7 +15,7 @@ Suppose you want to introduce `ADR012`:
    * Re-use or extend step definitions in [`tests/bdd/steps/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/bdd/steps).
 3. **TDD Third:**
    * Add a failing unit test in `crates/adrkeep-core/src/audit/mod.rs` (or `rules.rs`).
-   * Register `ADR012` in `AUDIT_RULES` inside `crates/adrkeep-core/src/models.rs`—this automatically updates `adrkeep capabilities --json` (and the deferred SARIF reporter's `driver.rules`).
+   * Register `ADR012` in `AUDIT_RULES` inside `crates/adrkeep-core/src/models.rs`—this automatically updates `adrkeep capabilities --json`.
    * Implement the rule check in `crates/adrkeep-core/src/audit/rules.rs` (or `repo_scan.rs` if it requires walking repo files), wiring it into `run_audit()`.
 4. **Verify:**
    ```bash

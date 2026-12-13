@@ -394,11 +394,11 @@ mod tests {
     }
 
     #[test]
-    fn all_builtins_render_and_reparse_cleanly() {
+    fn builtins_render_and_reparse_cleanly() {
         let dir = TempDir::new().expect("tempdir");
         let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
         let list = list_archetypes(dir.path(), &cfg);
-        assert_eq!(list.len(), 11);
+        assert_eq!(list.len(), all_builtins().len());
 
         for item in list {
             let arch = resolve_archetype(dir.path(), &cfg, &item.name).expect("resolve");
@@ -481,7 +481,7 @@ mod tests {
         assert_eq!(default.tier, TemplateTier::OrgPack.as_str());
         assert_eq!(
             listed.len(),
-            11,
+            all_builtins().len(),
             "an override must not add a duplicate entry"
         );
     }

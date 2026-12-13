@@ -147,19 +147,11 @@ def active_findings(world):
 
 @then(P("findings include rule {rule:q} with exact line_start and rule {other:q}"))
 def _(world, rule, other):
-    doc = world.last.json()
-    if "runs" in doc:  # SARIF
-        results = doc["runs"][0]["results"]
-        first = [r for r in results if r["ruleId"] == rule]
-        assert first, f"missing SARIF rule {rule} in {results}"
-        line = first[0]["locations"][0]["physicalLocation"]["region"]["startLine"]
-        assert any(r["ruleId"] == other for r in results), f"missing SARIF rule {other}"
-    else:
-        findings = active_findings(world)
-        first = [f for f in findings if f["rule_id"] == rule]
-        assert first, f"missing finding {rule} in {findings}"
-        line = first[0]["line_start"]
-        assert any(f["rule_id"] == other for f in findings), f"missing finding {other}"
+    findings = active_findings(world)
+    first = [f for f in findings if f["rule_id"] == rule]
+    assert first, f"missing finding {rule} in {findings}"
+    assert any(f["rule_id"] == other for f in findings), f"missing finding {other}"
+    line = first[0]["line_start"]
     assert line > 1, f"expected an exact (non-1) line_start for {rule}: {first[0]}"
 
 
@@ -173,20 +165,6 @@ def _(world, rule, adr):
 def _(world, adr):
     errors = [f for f in active_findings(world) if f["adr_id"] == adr and f["severity"] == "error"]
     assert not errors, errors
-
-
-@then("the output validates against SARIF v2.1.0")
-def _(world):
-    doc = world.last.json()
-    assert doc["version"] == "2.1.0" and "sarif-2.1.0" in doc.get("$schema", "")
-    assert len(doc["runs"]) == 1
-    driver = doc["runs"][0]["tool"]["driver"]
-    assert driver["name"] == "adrkeep" and len(driver["rules"]) == 11
-    for res in doc["runs"][0]["results"]:
-        assert isinstance(res["ruleId"], str)
-        assert res["level"] in ("error", "warning", "note")
-        assert isinstance(res["message"]["text"], str)
-        assert res["locations"][0]["physicalLocation"]["region"]["startLine"] >= 1, res
 
 
 # --- context guardrails ---------------------------------------------------------

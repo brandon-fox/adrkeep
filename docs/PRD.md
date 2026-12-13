@@ -21,7 +21,7 @@ A drop-in replacement for `pyadr` and `git-adr`: one Rust binary, also shipped a
 * **Maintainers who gate ADRs in CI** with the audit (`ADR001`–`ADR011`), pre-commit hooks and grandfathering watermarks, so old records never break a build.
 * **Scripts and coding agents** that read results through the `--json` envelope instead of parsing text. Agent-specific features (`context`, `mcp`, `init --agents`) are experimental.
 
-Organization template packs, fleet reporting and SARIF are deferred; see ADR-0008.
+Organization template packs are deferred; `migrate`, SARIF, fleet reporting and four extra archetypes were removed. See ADR-0008.
 
 ## Non-goals
 

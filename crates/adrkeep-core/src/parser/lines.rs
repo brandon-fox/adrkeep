@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 /// Maps 0-indexed UTF-8 byte offsets to 1-indexed line numbers in `O(log N)` time.
 ///
 /// Built once per parsed Markdown body so `pulldown-cmark` byte ranges can emit
-/// accurate `line_start` and `line_end` spans for diagnostics and SARIF output.
+/// accurate `line_start` and `line_end` spans for diagnostics.
 #[derive(Debug, Clone)]
 pub struct LineIndex {
     line_starts: Vec<usize>,

@@ -1,0 +1,5 @@
+- [x] Spec deltas and `lifecycle-result.schema.json`
+- [x] Feature scenarios moved off SARIF, `migrate` and built-in `security-waiver`
+- [x] Remove `migrate`, SARIF reporter and the four archetypes from crates; tier list regenerated
+- [x] Docs no longer mention the removed features except as pointers to the tag
+- [x] Merge the deltas into `openspec/specs/`

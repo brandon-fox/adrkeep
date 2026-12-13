@@ -21,7 +21,7 @@ use adrkeep_core::config::ResolvedConfig;
 use adrkeep_core::git::GitClient;
 use adrkeep_core::models::{
     builtin_command_catalog, builtin_rule_catalog, AdrStatus, AuditSeverity, CapabilitiesReport,
-    CliEnvelope, Diagnostic, InvocationPersona,
+    CliEnvelope, Diagnostic, InvocationPersona, AUDIT_FORMATS,
 };
 use adrkeep_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_target};
 use adrkeep_core::schemas::SchemaKind;
@@ -32,8 +32,8 @@ use commands_audit::{run_audit_cmd, run_templates_list, run_templates_show, Audi
 use commands_context::run_context;
 use commands_lifecycle::{
     emit_config_error, emit_diagnostics, print_json_envelope, run_commit, run_deprecate,
-    run_helper, run_index, run_init, run_migrate, run_propose, run_supersede, run_sync,
-    run_transition, CmdContext, GitOpts, GitStageCommitArgs, ProposeMetaArgs,
+    run_helper, run_index, run_init, run_propose, run_supersede, run_sync, run_transition,
+    CmdContext, GitOpts, GitStageCommitArgs, ProposeMetaArgs,
 };
 use commands_release::{run_release, ReleaseAction};
 
@@ -88,7 +88,7 @@ enum TemplatesSubcommand {
     List,
     /// Show template source and schema constraints for a single archetype
     Show {
-        /// Archetype name (e.g. default, security-waiver, data-contract)
+        /// Archetype name (e.g. default, legacy-madr2, or a repo-local archetype)
         name: String,
     },
 }
@@ -219,21 +219,6 @@ enum Commands {
     /// Synchronize ADR filenames with their # Title heading slug
     Sync,
 
-    /// Migrate legacy Format v1 MADR 2.1.2 ADRs to Format v2 YAML frontmatter
-    Migrate {
-        /// Target ADR ID, stem, or path
-        target: Option<String>,
-        /// Migrate all Format v1 ADRs in records_dir
-        #[arg(long)]
-        all: bool,
-        /// Convert records to Format v2 YAML frontmatter (default)
-        #[arg(long)]
-        to_v2: bool,
-        /// Preview migration targets without modifying files on disk
-        #[arg(long)]
-        dry_run: bool,
-    },
-
     /// Read-only release readiness gates and bump recommendation (release-please owns the release)
     Release {
         #[command(subcommand)]
@@ -255,7 +240,7 @@ enum Commands {
         /// Fail with exit code 1 if any non-grandfathered warnings exist
         #[arg(long)]
         deny_warnings: bool,
-        /// Output format (text|json|sarif|github)
+        /// Output format (text|json|github)
         #[arg(long, default_value = "text")]
         format: String,
     },
@@ -313,7 +298,6 @@ impl Commands {
             Self::Supersede { .. } => "supersede",
             Self::Index { .. } => "index",
             Self::Sync => "sync",
-            Self::Migrate { .. } => "migrate",
             Self::Audit { .. } => "audit",
             Self::Release { .. } => "release",
             Self::PreMergeChecks => "pre-merge-checks",
@@ -373,12 +357,7 @@ fn run_capabilities(
             InvocationPersona::Pyadr,
             InvocationPersona::GitAdr,
         ],
-        supported_formats: vec![
-            "text".to_string(),
-            "json".to_string(),
-            "sarif".to_string(),
-            "github".to_string(),
-        ],
+        supported_formats: AUDIT_FORMATS.iter().map(|f| (*f).to_string()).collect(),
         commands: builtin_command_catalog(),
         audit_rules: builtin_rule_catalog(),
         resolved_config: cfg.to_summary(),
@@ -843,12 +822,6 @@ fn main() -> ExitCode {
         } => run_supersede(ctx, &old_target, &new_target, accept, git.into()),
         Commands::Index { mermaid } => run_index(ctx, mermaid),
         Commands::Sync => run_sync(ctx),
-        Commands::Migrate {
-            target,
-            all,
-            dry_run,
-            ..
-        } => run_migrate(ctx, target.as_deref(), all, dry_run),
         Commands::Release { action } => run_release(ctx, action),
         Commands::Audit {
             compat_pyadr,

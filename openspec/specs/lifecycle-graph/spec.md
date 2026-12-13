@@ -8,7 +8,7 @@ Manages ADR repository initialization, collision-free drafting, deterministic st
 
 ### Requirement: Lifecycle JSON contract
 
-All mutating lifecycle commands (`init`, `propose`, `accept`, `reject`, `deprecate`, `supersede`, `index`, `sync`, `migrate`) SHALL support `--json` and emit `CliEnvelope<LifecycleReport>` matching `schemas/cli-envelope.schema.json` and `schemas/lifecycle-result.schema.json`.
+All mutating lifecycle commands (`init`, `propose`, `accept`, `reject`, `deprecate`, `supersede`, `index`, `sync`) SHALL support `--json` and emit `CliEnvelope<LifecycleReport>` matching `schemas/cli-envelope.schema.json` and `schemas/lifecycle-result.schema.json`.
 
 #### Scenario: Initializing a Format v2 repository emits valid envelope
 - **WHEN** `adrkeep init --format v2 --json` runs in an empty directory
@@ -50,16 +50,6 @@ Once an ADR reaches `rejected`, `deprecated`, or `superseded` (`I3`), lifecycle 
 - **WHEN** `0001` already supersedes `0002` and `adrkeep supersede 0002 0001` or `0001 0002` runs
 - **THEN** the command exits non-zero with `ADR009` and leaves both files untouched
 
-### Requirement: Index generation, filename sync, and dry-run v1 migration
-
-> **v0.1 tier:** `index` and `sync` are supported. The `migrate` clause and the scenario below are deferred and non-normative for v0.1.
-
-`adrkeep index [--mermaid]` (`pyadr toc`) SHALL group records by status with optional Mermaid lineage; `adrkeep sync` SHALL align filenames with `# Title` slugs; `adrkeep migrate [--all] [--to-v2] [--dry-run]` SHALL convert v1 records or preview plans without writing disk under `--dry-run`.
-
-#### Scenario: Dry-run migration leaves legacy files untouched
-- **WHEN** `adrkeep migrate --all --dry-run --json` executes against Format v1 records
-- **THEN** planned migrations return in `LifecycleReport` while source files remain byte-identical on disk
-
 ### Requirement: Filename sync never overwrites another file
 
 `adrkeep sync` and `helper sync-filename` MUST fail with `ADR_ALREADY_EXISTS`, writing nothing, when a destination is occupied by a file that is not itself renamed in the same run.
@@ -67,6 +57,14 @@ Once an ADR reaches `rejected`, `deprecated`, or `superseded` (`I3`), lifecycle 
 #### Scenario: Targeted sync does not overwrite another ADR
 - **WHEN** `XXXX-a.md` is titled `B`, `XXXX-b.md` is titled `A`, and `pyadr helper sync-filename docs/adr/XXXX-a.md` runs
 - **THEN** it exits non-zero and both files keep their content
+
+### Requirement: Index generation and filename sync
+
+`adrkeep index [--mermaid]` (`pyadr toc`) SHALL group records by status with optional Mermaid lineage, and `adrkeep sync` SHALL align filenames with `# Title` slugs. Format v1 to v2 conversion (`migrate`) was removed under ADR-0008; it is kept at the `pre-deferred-removal` tag.
+
+#### Scenario: Sync renames a file whose slug drifted from its title
+- **WHEN** `docs/adr/0001-old-name.md` has the title `# Use PostgreSQL Storage` and `adrkeep sync --json` runs
+- **THEN** the file is renamed to `0001-use-postgresql-storage.md` and the command exits `0`
 
 ### Requirement: Axiomatic init
 `adrkeep init` in Format v2 MUST create exactly two accepted records, `0000` recording the decision to use ADRs and `0001` recording the chosen template with frontmatter `decides: template` and `template: <name>`, both free of placeholders and both passing `adrkeep audit --deny-warnings` for every built-in template.

@@ -1,5 +1,5 @@
 //! CLI handlers for ADR lifecycle commands (`init`, `propose`, `accept`, `reject`,
-//! `deprecate`, `supersede`, `index`, `sync`, `migrate`, `commit`, `helper`).
+//! `deprecate`, `supersede`, `index`, `sync`, `commit`, `helper`).
 //!
 //! Coordinates `adrkeep-core` mutations with `git-adr` persona automation
 //! (branch creation, staging, and standardized commits) and uniform `--json`
@@ -12,9 +12,8 @@ use std::process::ExitCode;
 use adrkeep_core::config::ResolvedConfig;
 use adrkeep_core::git::{GitClient, GitError};
 use adrkeep_core::lifecycle::{
-    build_index_report, deprecate_adr, init_repo, migrate_records, propose_adr, supersede_adr,
-    sync_filenames, sync_filenames_for, transition_proposed, validate_proposal, DraftInput,
-    LifecycleError,
+    build_index_report, deprecate_adr, init_repo, propose_adr, supersede_adr, sync_filenames,
+    sync_filenames_for, transition_proposed, validate_proposal, DraftInput, LifecycleError,
 };
 use adrkeep_core::models::{
     AdrStatus, AuditSeverity, CliEnvelope, Diagnostic, FormatVersion, InvocationPersona,
@@ -410,7 +409,7 @@ fn load_draft_file(path: &Path) -> Result<DraftJsonFile, LifecycleError> {
 
 #[derive(Debug, Clone, Default, Args)]
 pub(crate) struct ProposeMetaArgs {
-    /// Archetype name (e.g. default, security-waiver, data-contract, vendor-eval, rfc-lite)
+    /// Archetype name (e.g. default, legacy-madr2, or a repo-local archetype)
     #[arg(long = "type", visible_alias = "archetype")]
     pub(crate) archetype: Option<String>,
     /// Template the record chooses (with `--type template-decision`; see `templates list`)
@@ -733,18 +732,5 @@ pub(crate) fn run_sync(ctx: CmdContext<'_>) -> ExitCode {
         "sync",
         ctx.json_mode,
         sync_filenames(ctx.repo_root, ctx.cfg),
-    )
-}
-
-pub(crate) fn run_migrate(
-    ctx: CmdContext<'_>,
-    target: Option<&str>,
-    all: bool,
-    dry_run: bool,
-) -> ExitCode {
-    emit_lifecycle_result(
-        "migrate",
-        ctx.json_mode,
-        migrate_records(ctx.repo_root, ctx.cfg, target, all, dry_run),
     )
 }

@@ -19,7 +19,7 @@
 
 **Fast, portable, agent-native Architecture Decision Record (ADR) lifecycle, template, and governance CLI** built in pure safe Rust (`#![forbid(unsafe_code)]`) and packaged as standalone static binaries and zero-dependency `maturin` Python wheels (`py3-none-<platform>.whl`).
 
-Designed to replace `pyadr` across multi-repository engineering organizations—supporting **Python 3.10–3.15+** and polyglot repositories with **zero Python runtime dependencies**, drop-in `pyadr` / `git-adr` compatibility (shipping `adrkeep` rather than bare `adr` to avoid colliding with `adr-tools` and `mbeacom/adrkeep`), pre-commit audit hooks and a JSON output mode. Archetypes beyond the defaults, SARIF and agent tooling are deferred or experimental (see v0.1 Scope below).
+Designed to replace `pyadr` across multi-repository engineering organizations—supporting **Python 3.10–3.15+** and polyglot repositories with **zero Python runtime dependencies**, drop-in `pyadr` / `git-adr` compatibility (shipping `adrkeep` rather than bare `adr` to avoid colliding with `adr-tools` and `mbeacom/adrkeep`), pre-commit audit hooks and a JSON output mode. Agent tooling is experimental (see v0.1 Scope below).
 
 **[Documentation Site](https://brandon-fox.github.io/adrkeep/)** · **[Getting Started](https://github.com/brandon-fox/adrkeep/blob/main/docs/getting-started/index.md)** · **[Codebase Walkthrough](https://github.com/brandon-fox/adrkeep/blob/main/docs/contributing/codebase-walkthrough.md)** · **[Contributing Guide](https://github.com/brandon-fox/adrkeep/blob/main/CONTRIBUTING.md)**
 
@@ -30,9 +30,9 @@ Designed to replace `pyadr` across multi-repository engineering organizations—
 v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](https://github.com/brandon-fox/adrkeep/blob/main/docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)).
 
 <!-- BEGIN GENERATED: tiers (crates/adrkeep-cli/tests/tier_lists.rs; regenerate with UPDATE_DOCS=1) -->
-* **Supported (v0.1 contract):** `config`, `inspect`, `list`, `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `audit`/`check-adr-repo`, `pre-merge-checks`, `commit`, `helper`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, the `--json` envelope, and the pre-commit hooks.
+* **Supported (v0.1 contract):** `config`, `inspect`, `list`, `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `audit`/`check-adr-repo`, `pre-merge-checks`, `commit`, `helper`, the `pyadr` and `git-adr` personas, the `default`, `legacy-madr2`, `madr-2`, `madr-3`, `madr-4` and `madr-4-minimal` archetypes, the `--json` envelope, and the pre-commit hooks.
 * **Experimental (outside semver):** `capabilities`, `schema`, `templates`, `mcp`, `release`, `context`, and `init --agents`.
-* **Deferred (present in the code, not supported):** `migrate`, SARIF output, fleet aggregation, the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`), and org template packs.
+* **Deferred (present in the code, not supported):** org template packs.
 <!-- END GENERATED: tiers -->
 
 ---
@@ -40,8 +40,8 @@ v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](https://github.com/brand
 ## Current Status & Capabilities (Milestones M0–M4 Implemented; M5 Planned)
 
 * **Fast & Portable Single Static Binary (`< 5 MB`):** Multi-call dispatch (`adrkeep`, `pyadr`, `git-adr`) via one stripped Rust binary—no `GitPython`, no `cleo`, no `libgit2-sys`, and no Python version ceiling.
-* **Drop-In `pyadr` & `git-adr` Compatibility:** Reads and writes `.adr` INI / `.adr.toml` configs, parses Format v1 (MADR 2.1.2) and Format v2 (YAML frontmatter) records cleanly, and implements `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, atomic DAG-checked `supersede`, `index`/`toc` (`--mermaid`), `sync`, `migrate [--dry-run]` (deferred), `commit`, `helper`, `config [get|set|list]`, and `pyadr check-adr-repo` / `git-adr pre-merge-checks`.
-* **Schema-Backed Templates & Repo Audits (`ADR001`–`ADR011`):** 3-tier sandboxed Jinja2 (`minijinja`) archetypes paired with `schema.yaml` contracts, grandfathering watermarks (`enforce_strict_after_id`), `--fix`, and `text` / `json` / `github` output (`sarif` and the four extra archetypes are deferred).
+* **Drop-In `pyadr` & `git-adr` Compatibility:** Reads and writes `.adr` INI / `.adr.toml` configs, parses Format v1 (MADR 2.1.2) and Format v2 (YAML frontmatter) records cleanly, and implements `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, atomic DAG-checked `supersede`, `index`/`toc` (`--mermaid`), `sync`, `commit`, `helper`, `config [get|set|list]`, and `pyadr check-adr-repo` / `git-adr pre-merge-checks`.
+* **Schema-Backed Templates & Repo Audits (`ADR001`–`ADR011`):** 3-tier sandboxed Jinja2 (`minijinja`) archetypes paired with `schema.yaml` contracts, grandfathering watermarks (`enforce_strict_after_id`), `--fix`, and `text` / `json` / `github` output.
 * **Agent-Native CLI, Scoped Context & Full Stdio MCP (experimental except `--json` and `--non-interactive`):** Universal `--json` envelope (`schemas/cli-envelope.schema.json`), TTY-aware `--non-interactive` execution, `adrkeep capabilities --json`, offline `adrkeep schema <name>`, token-budgeted `adrkeep context` with `do_not_follow` guardrails (`I6`), built-in 12-tool/resource/prompt stdio JSON-RPC 2.0 `adrkeep mcp` server, and idempotent `adrkeep init --agents` / `--mcp` bootstrapping.
 * **SDD + BDD + TDD Verified:** Living behavioral specs ([openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs)) + Draft 2020-12 JSON Schemas ([schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas)), executable Gherkin scenarios (`tests/features/*.feature`), unit/property tests, and Python wheel E2E checks (`tests/wheel_smoke.py`).
 

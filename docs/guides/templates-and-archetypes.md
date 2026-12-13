@@ -15,7 +15,7 @@ These render MADR section layouts inside Format v2 frontmatter and are experimen
 
 | Archetype | Based on | Required Sections (`##`) |
 | :--- | :--- | :--- |
-| `madr-2` | MADR 2.1.2 (also the target of `adrkeep migrate` for MADR 2.1.2 records) | `Context and Problem Statement`, `Decision Outcome` |
+| `madr-2` | MADR 2.1.2 | `Context and Problem Statement`, `Decision Outcome` |
 | `madr-3` | MADR 3.0.0 full | `Context and Problem Statement`, `Considered Options`, `Decision Outcome` |
 | `madr-4` | MADR 4.0.0 full (`Decision Drivers` appears when drivers are given) | same as `madr-3` |
 | `madr-4-minimal` | MADR 4.0.0 minimal | same as `madr-3` |
@@ -47,7 +47,7 @@ adrkeep templates show default
 ```
 
 !!! note "Deferred past v0.1"
-    The binary also contains the `security-waiver`, `data-contract`, `vendor-eval`, and `rfc-lite` archetypes, organization template packs (`template_pack_dir`), and `adrkeep templates list` shows them. They are frozen and outside the v0.1 contract per [ADR-0008](../adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md), so they are not documented here.
+    Organization template packs (`template_pack_dir`) are in the binary but outside the v0.1 contract per [ADR-0008](../adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md), so they are not documented here. The `security-waiver`, `data-contract`, `vendor-eval` and `rfc-lite` archetypes were removed. If your ADRs use one, add it back as a repo-local archetype: create `docs/adr/.templates/<name>/template.md.j2` and `schema.yaml`, taking the template text (`TPL_<NAME>`) and schema fields (`all_builtins()`) from [`builtins.rs` at the `pre-deferred-removal` tag](https://github.com/brandon-fox/adrkeep/blob/pre-deferred-removal/crates/adrkeep-core/src/templates/builtins.rs). This repository does that for `vendor-eval`; copy its [`.templates/vendor-eval/`](https://github.com/brandon-fox/adrkeep/tree/main/docs/adr/.templates/vendor-eval) as the file layout.
 
 ---
 

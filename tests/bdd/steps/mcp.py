@@ -87,6 +87,12 @@ def _(world, n, needle):
     assert needle in rendered, rendered
 
 
+@then("no MCP tool call reports an error")
+def _(world):
+    errors = [r for r in responses(world) if r["result"].get("isError")]
+    assert not errors, errors
+
+
 @then(P("MCP response {n:d} is a JSON-RPC error {code:d} mentioning {needle:q}"))
 def _(world, n, code, needle):
     resp = responses(world)[n - 1]

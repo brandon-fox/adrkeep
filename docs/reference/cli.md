@@ -28,7 +28,6 @@ Commands:
   supersede         Atomically supersede an accepted ADR with bidirectional DAG validation
   index             Regenerate ADR index.md across all statuses [alias: toc]
   sync              Synchronize ADR filenames with their # Title heading slug
-  migrate           Migrate legacy Format v1 MADR 2.1.2 ADRs to Format v2 YAML frontmatter
   release           Read-only release readiness gates and bump recommendation (release-please owns the release)
   audit             Audit repository ADRs against ADR001-ADR011 [alias: check-adr-repo]
   pre-merge-checks  Legacy git-adr pre-merge ADR gate (blocks proposed / XXXX- drafts with ADR006)
@@ -190,7 +189,7 @@ Show template source and schema constraints for a single archetype
 Usage: adrkeep templates show [OPTIONS] <NAME>
 
 Arguments:
-  <NAME>  Archetype name (e.g. default, security-waiver, data-contract)
+  <NAME>  Archetype name (e.g. default, legacy-madr2, or a repo-local archetype)
 
 Options:
       --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
@@ -252,7 +251,7 @@ Options:
       --json                         Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --no-branch                    Skip automatic branch creation (for git-adr persona)
   -n, --non-interactive              Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
-      --type <ARCHETYPE>             Archetype name (e.g. default, security-waiver, data-contract, vendor-eval, rfc-lite) [alias: --archetype]
+      --type <ARCHETYPE>             Archetype name (e.g. default, legacy-madr2, or a repo-local archetype) [alias: --archetype]
       --template <TEMPLATE>          Template the record chooses (with `--type template-decision`; see `templates list`)
       --review-after <REVIEW_AFTER>  ISO-8601 review_after expiry date (YYYY-MM-DD)
       --owner <OWNERS>               Owner team/handle (repeatable)
@@ -383,27 +382,6 @@ Options:
   -h, --help                       Print help
 ```
 
-### `adrkeep migrate`
-
-```text
-Migrate legacy Format v1 MADR 2.1.2 ADRs to Format v2 YAML frontmatter
-
-Usage: adrkeep migrate [OPTIONS] [TARGET]
-
-Arguments:
-  [TARGET]  Target ADR ID, stem, or path
-
-Options:
-      --all                        Migrate all Format v1 ADRs in records_dir
-      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
-      --to-v2                      Convert records to Format v2 YAML frontmatter (default)
-      --dry-run                    Preview migration targets without modifying files on disk
-      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
-  -h, --help                       Print help
-```
-
 ### `adrkeep release`
 
 ```text
@@ -482,7 +460,7 @@ Options:
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --deny-warnings              Fail with exit code 1 if any non-grandfathered warnings exist
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
-      --format <FORMAT>            Output format (text|json|sarif|github) [default: text]
+      --format <FORMAT>            Output format (text|json|github) [default: text]
   -h, --help                       Print help
 ```
 

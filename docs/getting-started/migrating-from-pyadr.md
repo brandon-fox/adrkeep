@@ -88,4 +88,4 @@ Records with ID `<= 0045` have `ADR002` (slug drift), `ADR004`, `ADR005`, and `A
 
 * `pyadr new` uses `adrkeep`'s built-in MADR template. Like `pyadr`, it does not read a repo `template.md`.
 * Slugs transliterate letters such as `ß`, `ø`, and `æ` (`Straße` gives `strasse`), as `python-slugify` does.
-* Converting Format v1 records to YAML frontmatter (`adrkeep migrate`) is deferred past v0.1 and not supported yet. Format v1 repositories are fully supported as they are.
+* `adrkeep` does not convert Format v1 records to YAML frontmatter. Format v1 repositories are fully supported as they are.

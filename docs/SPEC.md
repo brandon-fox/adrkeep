@@ -41,7 +41,7 @@ flowchart TD
     core --> audit["Audit Engine (ADR001 - ADR011)"]
     core --> ctx["Scoped Agent Context Resolver (globs + diff + I6 guardrails)"]
 
-    audit --> out["Outputs (Text / CLI JSON Envelope / GitHub; SARIF deferred)"]
+    audit --> out["Outputs (Text / CLI JSON Envelope / GitHub)"]
     ctx --> gitwrap
 ```
 
@@ -108,13 +108,13 @@ flowchart LR
 
 ## 4. Implementation Status (Milestones M0–M5)
 
-The milestones record what was built. What is *supported* is narrower: [ADR-0008](./adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md) puts `migrate`, SARIF, fleet aggregation, and the four extra archetypes in a deferred tier, and agent/MCP features in an experimental tier.
+The milestones record what was built. What is *supported* is narrower: [ADR-0008](./adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md) put `migrate`, SARIF, fleet aggregation and four extra archetypes in a deferred tier; those were removed and are kept at the [`pre-deferred-removal`](https://github.com/brandon-fox/adrkeep/tree/pre-deferred-removal) tag. Agent/MCP features are experimental.
 
 | Milestone | Scope | Current Status |
 | :--- | :--- | :--- |
 | **M0: SDD Foundation & CLI Skeleton** | Cargo workspace, JSON envelope, `capabilities`, `schema`, `config`, multi-call `argv[0]`, stdio MCP skeleton | **Implemented** |
 | **M1: Config, Dual Parser & Writer** | 6-tier `ResolvedConfig`, Unicode slugifier, Format v1/v2 `pulldown-cmark` parser, atomic writer, `inspect`/`list`, `PATH_TRAVERSAL` guard | **Implemented** |
-| **M2: Lifecycle Core & Compat Shims** | `init`, `propose`, `accept`, `reject`, `deprecate`, atomic `supersede`, `index`/`toc`, `sync`, `migrate`, `config [get\|set\|list]`, `pyadr`/`git-adr` shims | **Implemented** |
-| **M3: Sandboxed Templates & Audit Engine** | 3-tier `minijinja` loader, 6 built-in archetypes + `schema.yaml`, `ADR001`–`ADR011` engine, `text`/`json`/`sarif`/`github` reporters | **Implemented** |
-| **M4: Scoped Agent Context, Full MCP & Bootstrap** | `adrkeep context` (globs + git diff + token budget + `I6` `do_not_follow`), 12-tool + resources + prompts `adrkeep mcp`, `init --agents`/`--mcp`, `migrate --dry-run` | **Implemented** |
+| **M2: Lifecycle Core & Compat Shims** | `init`, `propose`, `accept`, `reject`, `deprecate`, atomic `supersede`, `index`/`toc`, `sync`, `config [get\|set\|list]`, `pyadr`/`git-adr` shims | **Implemented** |
+| **M3: Sandboxed Templates & Audit Engine** | 3-tier `minijinja` loader, 6 built-in archetypes (`default`, `legacy-madr2`, `madr-2`, `madr-3`, `madr-4`, `madr-4-minimal`) + `schema.yaml`, `ADR001`–`ADR011` engine, `text`/`json`/`github` reporters | **Implemented** |
+| **M4: Scoped Agent Context, Full MCP & Bootstrap** | `adrkeep context` (globs + git diff + token budget + `I6` `do_not_follow`), 12-tool + resources + prompts `adrkeep mcp`, `init --agents`/`--mcp` | **Implemented** |
 | **M5: Wheel Release & Fleet Scorecards** | Cross-platform `maturin` PyPI wheel releases (v0.1.0 published), read-only `release` gates; Criterion SLO benchmarks and `adrkeep fleet-summarize` deferred | **Wheels shipped; rest deferred** |

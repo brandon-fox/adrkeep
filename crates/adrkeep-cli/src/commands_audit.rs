@@ -3,9 +3,11 @@
 
 use std::process::ExitCode;
 
-use adrkeep_core::audit::reporters::{render_audit_github, render_audit_sarif, render_audit_text};
+use adrkeep_core::audit::reporters::{render_audit_github, render_audit_text};
 use adrkeep_core::audit::{run_audit, AuditOptions};
-use adrkeep_core::models::{AuditMode, AuditSeverity, CliEnvelope, Diagnostic, InvocationPersona};
+use adrkeep_core::models::{
+    AuditMode, AuditSeverity, CliEnvelope, Diagnostic, InvocationPersona, AUDIT_FORMATS,
+};
 use adrkeep_core::templates::{list_archetypes, resolve_archetype};
 
 use crate::commands_lifecycle::{emit_diagnostics, print_json_envelope, CmdContext};
@@ -108,7 +110,7 @@ pub(crate) fn run_audit_cmd(
     };
 
     let format_lower = flags.format.trim().to_ascii_lowercase();
-    if !matches!(format_lower.as_str(), "text" | "json" | "sarif" | "github") {
+    if !AUDIT_FORMATS.contains(&format_lower.as_str()) {
         return emit_diagnostics(
             command_name,
             2,
@@ -120,7 +122,7 @@ pub(crate) fn run_audit_cmd(
                 line_start: None,
                 line_end: None,
                 message: format!("Unsupported audit output format '{}'.", flags.format),
-                remediation_hint: Some("Use one of: text, json, sarif, github.".to_string()),
+                remediation_hint: Some(format!("Use one of: {}.", AUDIT_FORMATS.join(", "))),
             }],
         );
     }
@@ -149,11 +151,7 @@ pub(crate) fn run_audit_cmd(
     let failed = report.error_count > 0 || (flags.deny_warnings && report.warning_count > 0);
     let exit_code = if failed { 1 } else { 0 };
 
-    if format_lower == "sarif" {
-        if let Ok(rendered) = serde_json::to_string_pretty(&render_audit_sarif(&report)) {
-            println!("{rendered}");
-        }
-    } else if ctx.json_mode || format_lower == "json" {
+    if ctx.json_mode || format_lower == "json" {
         let diags = active_diagnostics(&report.findings);
         let env = CliEnvelope {
             schema_version: "1.0".to_string(),

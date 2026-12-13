@@ -64,7 +64,7 @@ When either threshold applies (`numeric_id <= enforce_strict_after_id` or `date 
 
 ### Output Formats (`--format`)
 
-SARIF output also exists in the binary but is deferred past v0.1 ([ADR-0008](../adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)).
+SARIF output was deferred by [ADR-0008](../adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md) and removed; the code is kept at the [`pre-deferred-removal`](https://github.com/brandon-fox/adrkeep/tree/pre-deferred-removal) tag.
 
 | Format | Flag | Purpose |
 | :--- | :--- | :--- |

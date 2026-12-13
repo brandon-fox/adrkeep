@@ -154,15 +154,31 @@ def _(world, adr_id, target):
                        extra_frontmatter=f'supersedes:\n  - "{target}"\n'))
 
 
-@given(P("a security-waiver ADR {adr_id:q} dated {date:q} with {review_line:q} and no {omitted:q} heading"))
+@given(P("a repo-local {name:q} archetype with max_ttl_days {days:d} requiring a {heading:q} section"))
+def _(world, name, days, heading):
+    world.write(f"docs/adr/.templates/{name}/schema.yaml",
+                f"max_ttl_days: {days}\n"
+                "required_frontmatter:\n"
+                "  - key: owners\n    field_type: list_str\n    min_items: 1\n"
+                "  - key: review_after\n    field_type: date\n"
+                "required_sections:\n"
+                "  - heading: Context\n  - heading: Decision\n  - heading: Consequences\n"
+                f"  - heading: {heading}\n")
+    world.write(f"docs/adr/.templates/{name}/template.md.j2",
+                v2_adr("{{ status }}", "{{ date }}", "{{ title }}", "{{ context }}",
+                       "{{ decision }}", "{{ consequences }}",
+                       extra_frontmatter=f"archetype: {name}\n"))
+
+
+@given(P("a waiver ADR {adr_id:q} dated {date:q} with {review_line:q} and no {omitted:q} heading"))
 def _(world, adr_id, date, review_line, omitted):
     extra = ""
     if omitted != "Security Risk & Mitigations":
         extra = "\n## Security Risk & Mitigations\n\nCompensating control active.\n"
-    world.write(f"docs/adr/{adr_id}-security-waiver-{adr_id}.md",
+    world.write(f"docs/adr/{adr_id}-waiver-{adr_id}.md",
                 v2_adr("accepted", date, f"Security Waiver {adr_id}", "Temporary exception needed.",
                        "Grant time-bounded exception.", "Review before expiry.",
-                       extra_frontmatter=f'archetype: security-waiver\n{review_line}\n'
+                       extra_frontmatter=f'archetype: waiver\n{review_line}\n'
                                          'owners:\n  - "@security-team"\n',
                        extra_body=extra))
 

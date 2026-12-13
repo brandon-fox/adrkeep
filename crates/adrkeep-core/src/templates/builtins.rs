@@ -1,7 +1,8 @@
 //! Tier-3 built-in ADR archetypes embedded directly into the `adrkeep` binary.
 //!
-//! Ships ten ready-to-use archetypes: `default`, `legacy-madr2`, `madr-2`, `madr-3`, `madr-4`,
-//! `madr-4-minimal`, `security-waiver`, `data-contract`, `vendor-eval`, and `rfc-lite`.
+//! Ships six archetypes: `default`, `legacy-madr2`, `madr-2`, `madr-3`, `madr-4` and
+//! `madr-4-minimal`. The four extra archetypes deferred by ADR-0008 were removed; they
+//! remain at the `pre-deferred-removal` tag.
 
 use crate::models::FormatVersion;
 
@@ -45,7 +46,7 @@ fn std_sections() -> Vec<SectionConstraint> {
 }
 
 fn madr_schema(description: &str, sections: Vec<SectionConstraint>) -> ArchetypeSchema {
-    let mut schema = schema_with(description, None, Vec::new(), sections);
+    let mut schema = schema_with(description, sections);
     schema
         .forbid_placeholders
         .extend(MADR_PLACEHOLDERS.iter().map(|t| (*t).to_string()));
@@ -61,17 +62,12 @@ fn madr_sections(include_options: bool) -> Vec<SectionConstraint> {
     out
 }
 
-fn schema_with(
-    description: &str,
-    max_ttl_days: Option<u32>,
-    required_frontmatter: Vec<FrontmatterFieldConstraint>,
-    required_sections: Vec<SectionConstraint>,
-) -> ArchetypeSchema {
+fn schema_with(description: &str, required_sections: Vec<SectionConstraint>) -> ArchetypeSchema {
     ArchetypeSchema {
         description: Some(description.to_string()),
-        max_ttl_days,
+        max_ttl_days: None,
         forbid_placeholders: default_forbidden_placeholders(),
-        required_frontmatter,
+        required_frontmatter: Vec::new(),
         required_sections,
     }
 }
@@ -321,125 +317,14 @@ const TPL_LEGACY_MADR2: &str = "\
 {{ consequences }}
 ";
 
-const TPL_SECURITY_WAIVER: &str = "\
----
-status: {{ status }}
-date: {{ date }}
-archetype: security-waiver
-review_after: {{ review_after }}
-owners:
-{% for o in owners %}  - {{ o | tojson }}
-{% endfor %}---
-
-# {{ title }}
-
-## Context
-
-{{ context }}
-
-## Decision
-
-{{ decision }}
-
-## Consequences
-
-{{ consequences }}
-
-## Security Risk & Mitigations
-
-Document residual risk, compensating controls, and sunset plan before expiry.
-";
-
-const TPL_DATA_CONTRACT: &str = "\
----
-status: {{ status }}
-date: {{ date }}
-archetype: data-contract
-owners:
-{% for o in owners %}  - {{ o | tojson }}
-{% endfor %}affects:
-{% for a in affects %}  - {{ a | tojson }}
-{% endfor %}---
-
-# {{ title }}
-
-## Context
-
-{{ context }}
-
-## Decision
-
-{{ decision }}
-
-## Schema & Compatibility
-
-Specify wire/storage schema evolution guarantees and consumer SLAs.
-
-## Consequences
-
-{{ consequences }}
-";
-
-const TPL_VENDOR_EVAL: &str = "\
----
-status: {{ status }}
-date: {{ date }}
-archetype: vendor-eval
----
-
-# {{ title }}
-
-## Context
-
-{{ context }}
-
-## Decision
-
-{{ decision }}
-
-## Evaluated Alternatives
-
-Summarize benchmark scores, TCO, and lock-in exit strategy.
-
-## Consequences
-
-{{ consequences }}
-";
-
-const TPL_RFC_LITE: &str = TPL_DEFAULT;
-
-/// Returns all ten Tier-3 built-in ADR archetypes in canonical order.
+/// Returns the Tier-3 built-in ADR archetypes in canonical order.
 pub fn all_builtins() -> Vec<BuiltinArchetype> {
-    let waiver_sections = vec![
-        sec("Context", &["Context and Problem Statement"]),
-        sec("Decision", &["Decision Outcome"]),
-        sec("Consequences", &[]),
-        sec("Security Risk & Mitigations", &[]),
-    ];
-    let contract_sections = vec![
-        sec("Context", &["Context and Problem Statement"]),
-        sec("Decision", &["Decision Outcome"]),
-        sec("Schema & Compatibility", &[]),
-        sec("Consequences", &[]),
-    ];
-    let vendor_sections = vec![
-        sec("Context", &["Context and Problem Statement"]),
-        sec("Decision", &["Decision Outcome"]),
-        sec("Evaluated Alternatives", &[]),
-        sec("Consequences", &[]),
-    ];
-
     vec![
         BuiltinArchetype {
             name: "default",
             format: FormatVersion::V2Frontmatter,
             template_j2: TPL_DEFAULT,
-            schema: schema_with(
-                "Standard Format v2 YAML frontmatter ADR",
-                None,
-                Vec::new(),
-                std_sections(),
-            ),
+            schema: schema_with("Standard Format v2 YAML frontmatter ADR", std_sections()),
         },
         BuiltinArchetype {
             name: "legacy-madr2",
@@ -447,8 +332,6 @@ pub fn all_builtins() -> Vec<BuiltinArchetype> {
             template_j2: TPL_LEGACY_MADR2,
             schema: schema_with(
                 "Legacy MADR 2.1.2 bullet metadata ADR (pyadr compatible)",
-                None,
-                Vec::new(),
                 vec![
                     sec("Context and Problem Statement", &["Context"]),
                     sec("Decision Outcome", &["Decision"]),
@@ -460,7 +343,7 @@ pub fn all_builtins() -> Vec<BuiltinArchetype> {
             format: FormatVersion::V2Frontmatter,
             template_j2: TPL_MADR2,
             schema: madr_schema(
-                "MADR 2.1.2 sections in Format v2 frontmatter (migration target for MADR 2.1.2 records)",
+                "MADR 2.1.2 sections in Format v2 frontmatter",
                 madr_sections(false),
             ),
         },
@@ -483,65 +366,16 @@ pub fn all_builtins() -> Vec<BuiltinArchetype> {
             schema: madr_schema("MADR 4.0.0 minimal template", madr_sections(true)),
         },
         BuiltinArchetype {
-            name: "security-waiver",
-            format: FormatVersion::V2Frontmatter,
-            template_j2: TPL_SECURITY_WAIVER,
-            schema: schema_with(
-                "Time-bounded security exception waiver (max 180-day TTL)",
-                Some(180),
-                vec![
-                    fm("owners", FieldType::ListStr, Some(1)),
-                    fm("review_after", FieldType::Date, None),
-                ],
-                waiver_sections,
-            ),
-        },
-        BuiltinArchetype {
-            name: "data-contract",
-            format: FormatVersion::V2Frontmatter,
-            template_j2: TPL_DATA_CONTRACT,
-            schema: schema_with(
-                "Producer/consumer data contract requiring code scope globs",
-                None,
-                vec![
-                    fm("owners", FieldType::ListStr, Some(1)),
-                    fm("affects", FieldType::ListGlob, Some(1)),
-                ],
-                contract_sections,
-            ),
-        },
-        BuiltinArchetype {
-            name: "vendor-eval",
-            format: FormatVersion::V2Frontmatter,
-            template_j2: TPL_VENDOR_EVAL,
-            schema: schema_with(
-                "Build-vs-buy vendor and technology evaluation record",
-                None,
-                Vec::new(),
-                vendor_sections,
-            ),
-        },
-        BuiltinArchetype {
             name: "template-decision",
             format: FormatVersion::V2Frontmatter,
             template_j2: TPL_TEMPLATE_DECISION,
-            schema: schema_with(
-                "Records the ADR template in force (decides: template)",
-                None,
-                vec![fm("template", FieldType::String, None)],
-                std_sections(),
-            ),
-        },
-        BuiltinArchetype {
-            name: "rfc-lite",
-            format: FormatVersion::V2Frontmatter,
-            template_j2: TPL_RFC_LITE,
-            schema: schema_with(
-                "Lightweight engineering RFC ADR",
-                None,
-                Vec::new(),
-                std_sections(),
-            ),
+            schema: ArchetypeSchema {
+                required_frontmatter: vec![fm("template", FieldType::String, None)],
+                ..schema_with(
+                    "Records the ADR template in force (decides: template)",
+                    std_sections(),
+                )
+            },
         },
     ]
 }

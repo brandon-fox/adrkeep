@@ -1,4 +1,4 @@
-//! Format-preserving ADR mutation writer and Format v1 -> v2 migrator.
+//! Format-preserving ADR mutation writer.
 //!
 //! Enforces **Invariant I4**: mutating a Format v1 (`MADR 2.1.2`) record updates
 //! only the relevant header bullets (`* Status:`, `* Date:`, `* Supersedes:`)
@@ -13,10 +13,10 @@ use tempfile::NamedTempFile;
 
 use crate::models::{AdrFrontmatter, AdrStatus, FormatVersion};
 
-use super::frontmatter_v2::{has_frontmatter_prefix, split_frontmatter};
+use super::frontmatter_v2::split_frontmatter;
 use super::lines::is_valid_iso_date;
 use super::markdown::parse_markdown_body;
-use super::{parse_adr_str, strip_bom, ParseError, UTF8_BOM};
+use super::{strip_bom, ParseError, UTF8_BOM};
 
 /// Declarative metadata/title patch applied by lifecycle transitions (`accept`,
 /// `reject`, `deprecate`, `supersede`).
@@ -297,67 +297,6 @@ pub fn apply_patch(
     Ok(keep_bom(raw, patched))
 }
 
-/// Converts a legacy Format v1 (`MADR 2.1.2`) ADR into Format v2 YAML frontmatter.
-///
-/// Extracts status, date, deciders, and supersession metadata into YAML frontmatter,
-/// strips those header bullets below `# <Title>`, and preserves the prose body verbatim.
-/// Already-v2 documents are returned unchanged.
-pub fn migrate_v1_to_v2(raw: &str, file_path: &str) -> Result<String, ParseError> {
-    if has_frontmatter_prefix(strip_bom(raw)) {
-        return Ok(raw.to_string());
-    }
-    let migrated = migrate_v1_body(strip_bom(raw), file_path)?;
-    Ok(keep_bom(raw, migrated))
-}
-
-fn migrate_v1_body(raw: &str, file_path: &str) -> Result<String, ParseError> {
-    let rec = parse_adr_str(raw, file_path)?;
-    let mut fm = rec.frontmatter;
-    if fm.archetype == "legacy-madr2" {
-        fm.archetype = "madr-2".to_string();
-    }
-    let yaml = serde_yaml::to_string(&fm).map_err(|err| {
-        ParseError::adr003(
-            file_path,
-            1,
-            format!("Failed to serialize migrated frontmatter: {err}"),
-            "Verify ADR metadata fields before migration.",
-        )
-    })?;
-
-    let eol = line_ending_of(raw);
-    let mut seen_h1 = false;
-    let mut in_meta_header = false;
-    let mut body_lines = Vec::new();
-
-    for line in raw.lines() {
-        let trimmed = line.trim_start();
-        if !seen_h1 && trimmed.starts_with("# ") {
-            seen_h1 = true;
-            in_meta_header = true;
-            body_lines.push(line.to_string());
-            continue;
-        }
-        if in_meta_header {
-            if trimmed.starts_with("## ") {
-                in_meta_header = false;
-            } else if let Some((_, key, _)) = parse_v1_bullet(trimmed) {
-                if matches!(key.as_str(), "status" | "date" | "deciders" | "supersedes") {
-                    continue;
-                }
-            }
-        }
-        body_lines.push(line.to_string());
-    }
-
-    let mut body = body_lines.join(eol);
-    if raw.ends_with('\n') {
-        body.push_str(eol);
-    }
-
-    Ok(format!("---{eol}{yaml}---{eol}{eol}{body}"))
-}
-
 /// Picks the permissions a rewritten file should keep: those of `like` (the file whose content
 /// moves to `target`, e.g. a renamed draft or one side of a sync swap) when it exists, else
 /// those of `target`. A read-only reference file or destination is refused rather than
@@ -464,6 +403,7 @@ pub fn atomic_create_str_like(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parser::frontmatter_v2::has_frontmatter_prefix;
     use crate::parser::parse_adr_str;
     use tempfile::TempDir;
 
@@ -619,20 +559,6 @@ mod tests {
         assert_eq!(reparsed.frontmatter.status, AdrStatus::Accepted);
         assert_eq!(reparsed.frontmatter.date, "2026-12-12");
         assert!(updated.ends_with("# Use Bar\r\n\r\nBody.\r\n"));
-    }
-
-    #[test]
-    fn migrate_v1_to_v2_preserves_metadata_and_strips_legacy_bullets() {
-        let v1 = "# Adopt Tooling\n\n* Status: accepted\n* Deciders: Alice, Bob\n* Date: 2026-05-01\n\n## Context\n\nOriginal prose.\n";
-        let migrated = migrate_v1_to_v2(v1, "docs/adr/0001-adopt-tooling.md").expect("migrate");
-        assert!(has_frontmatter_prefix(&migrated));
-        assert!(!migrated.contains("* Status:"));
-        let reparsed =
-            parse_adr_str(&migrated, "docs/adr/0001-adopt-tooling.md").expect("valid v2");
-        assert_eq!(reparsed.format_version, FormatVersion::V2Frontmatter);
-        assert_eq!(reparsed.frontmatter.status, AdrStatus::Accepted);
-        assert_eq!(reparsed.frontmatter.deciders, vec!["Alice", "Bob"]);
-        assert_eq!(reparsed.sections[0].body_markdown, "Original prose.");
     }
 
     #[test]

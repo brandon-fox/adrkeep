@@ -361,7 +361,7 @@ fn companion_binaries_dispatch_and_cli_usage_envelope_conform() {
 }
 
 #[test]
-fn audit_and_sarif_outputs_conform_to_schemas_and_dogfood_repo_passes() {
+fn audit_output_conforms_to_schemas_and_dogfood_repo_passes() {
     let envelope_schema = load_schema("cli-envelope.schema.json");
     let audit_schema = load_schema("audit-report.schema.json");
     let root = workspace_root().to_str().unwrap();
@@ -384,22 +384,10 @@ fn audit_and_sarif_outputs_conform_to_schemas_and_dogfood_repo_passes() {
     validate_against_schema(&audit_env["data"], &audit_schema, "$.data");
     assert_eq!(audit_env["data"]["error_count"], 0);
     assert_eq!(audit_env["data"]["warning_count"], 0);
-
-    let (ok_sarif, sarif) = run_adr_json(&["--repo-root", root, "audit", "--format", "sarif"]);
-    assert!(ok_sarif);
-    assert_eq!(sarif["version"], "2.1.0");
-    assert_eq!(sarif["runs"][0]["tool"]["driver"]["name"], "adrkeep");
-    assert_eq!(
-        sarif["runs"][0]["tool"]["driver"]["rules"]
-            .as_array()
-            .unwrap()
-            .len(),
-        11
-    );
 }
 
 #[test]
-fn context_json_conforms_to_envelope_and_context_bundle_schemas_and_migrate_dry_run() {
+fn context_json_conforms_to_envelope_and_context_bundle_schemas() {
     let envelope_schema = load_schema("cli-envelope.schema.json");
     let context_schema = load_schema("context-bundle.schema.json");
 
@@ -473,24 +461,6 @@ fn context_json_conforms_to_envelope_and_context_bundle_schemas_and_migrate_dry_
     assert_eq!(dnf.len(), 1);
     assert_eq!(dnf[0]["id"], "0003");
     assert_eq!(dnf[0]["status"], "rejected");
-
-    let legacy_path = dir.path().join("docs/adr/0099-legacy-v1.md");
-    let legacy_raw =
-        "# 99. Legacy Record\n\n* Status: accepted\n* Date: 2025-01-15\n\n## Context\n\nOld text\n";
-    std::fs::write(&legacy_path, legacy_raw).expect("write v1");
-    let (ok_dry, dry_env) = run_adr_json(&[
-        "--repo-root",
-        root,
-        "migrate",
-        "--all",
-        "--dry-run",
-        "--json",
-    ]);
-    assert!(ok_dry, "dry-run failed: {dry_env}");
-    assert_eq!(
-        std::fs::read_to_string(&legacy_path).expect("read"),
-        legacy_raw
-    );
 }
 
 #[test]

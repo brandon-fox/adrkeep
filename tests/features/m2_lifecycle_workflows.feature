@@ -48,7 +48,7 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
     And file "docs/adr/0001-use-chacha20.md" exists
     And git latest commit subject contains "accept 0001"
 
-  Scenario: pyadr helper title-slug and adrkeep migrate convert legacy MADR 2.1.2 records
+  Scenario: pyadr helper title-slug transliterates legacy MADR 2.1.2 titles
     Given an isolated repository directory with file "docs/adr/0001-cafe-api.md" containing:
       """
       # Café API v2
@@ -64,15 +64,14 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
     When I invoke the binary as "pyadr" with args "helper title-slug 'Café API v2'"
     Then the command exits with code 0
     And stdout equals line "cafe-api-v2"
-    When I invoke the "adrkeep" entrypoint with args "migrate --all --json"
-    Then the command exits with code 0
-    And ADR "0001" has status "accepted" and format_version "v2_frontmatter"
 
   Scenario: Audit validates explicit --format values honestly without silent fallback
     Given an initialized v2 repository
-    When I invoke the "adrkeep" entrypoint with args "audit --format sarif"
+    When I invoke the "adrkeep" entrypoint with args "audit --format github"
     Then the command exits with code 0
-    And JSON path "runs.0.tool.driver.name" equals string "adrkeep"
+    When I invoke the "adrkeep" entrypoint with args "audit --format sarif --json"
+    Then the command exits with code 2
+    And JSON path "diagnostics.0.code" equals string "INVALID_FORMAT"
     When I invoke the "adrkeep" entrypoint with args "audit --format bogus --json"
     Then the command exits with code 2
     And JSON path "ok" equals boolean false

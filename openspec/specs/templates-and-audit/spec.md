@@ -2,7 +2,7 @@
 
 ## Purpose
 
-> **v0.1 tier:** audits and the `default`/`legacy-madr2` archetypes are supported; SARIF output and the other four archetypes are deferred.
+> **v0.1 tier:** audits and the `default`, `legacy-madr2`, `madr-2`, `madr-3`, `madr-4` and `madr-4-minimal` archetypes are supported. SARIF output and the `security-waiver`, `data-contract`, `vendor-eval` and `rfc-lite` archetypes were removed under ADR-0008.
 
 Provides 3-tier sandboxed `minijinja` archetype templates with declarative `schema.yaml` constraints and static repository auditing (`ADR001`–`ADR011`) with grandfathering, auto-fix, and multi-format reporting.
 
@@ -10,7 +10,7 @@ Provides 3-tier sandboxed `minijinja` archetype templates with declarative `sche
 
 ### Requirement: Three-tier sandboxed minijinja archetypes
 
-Template resolution MUST run in an isolated `minijinja::Environment` with `set_fuel(Some(50_000))`, no filesystem loader, and zero runtime network calls across Tier 1 `<records_dir>/.templates/<name>/`, Tier 2 `$XDG_CACHE_HOME/adrkeep/packs/` or local org pack, and Tier 3 built-ins (`default`, `legacy-madr2`, `security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`).
+Template resolution MUST run in an isolated `minijinja::Environment` with `set_fuel(Some(50_000))`, no filesystem loader, and zero runtime network calls across Tier 1 `<records_dir>/.templates/<name>/`, Tier 2 `$XDG_CACHE_HOME/adrkeep/packs/` or local org pack, and Tier 3 built-ins (`default`, `legacy-madr2`, `madr-2`, `madr-3`, `madr-4`, `madr-4-minimal`).
 
 #### Scenario: Repo-local template overrides built-in archetype
 - **WHEN** `docs/adr/.templates/custom-rfc/template.md.j2` and `schema.yaml` exist
@@ -26,13 +26,11 @@ Template resolution MUST run in an isolated `minijinja::Environment` with `set_f
 
 ### Requirement: Schema, placeholder, TTL, and pre-merge rules
 
-> **v0.1 tier:** the rules are supported. The scenario below uses SARIF output and the `security-waiver` archetype, which are deferred, so it is non-normative for v0.1.
-
 `adrkeep audit` MUST enforce `ADR004` (`schema.yaml` keys, `max_ttl_days` bound `I5`, required `##` headings), `ADR005` (placeholders outside code fences), `ADR007` (stale proposals), `ADR008` (expired `review_after`), and `ADR006` (`--pre-merge` rejection of `proposed`/`XXXX-*` drafts).
 
 #### Scenario: Expired security waiver exceeding max_ttl_days reports ADR004 and ADR008
-- **WHEN** `adrkeep audit --format sarif` checks a `security-waiver` dated `2025-01-01` with `review_after: 2025-09-01` and missing `Security Risk & Mitigations`
-- **THEN** it exits `1` and emits SARIF v2.1.0 containing `ADR004` (with `startLine > 1`) and `ADR008`
+- **WHEN** a repo-local `waiver` archetype sets `max_ttl_days: 180` and requires `## Security Risk & Mitigations`, and `adrkeep audit --format json` checks a `waiver` record dated `2025-01-01` with `review_after: 2025-09-01` and no such heading
+- **THEN** it exits `1` with findings `ADR004` (with `line_start > 1`) and `ADR008`
 
 ### Requirement: Repository scope and source citation scanning
 
@@ -44,7 +42,7 @@ Template resolution MUST run in an isolated `minijinja::Environment` with `set_f
 
 ### Requirement: Grandfathering watermarks and multi-format reporters
 
-`enforce_strict_after_id` and `enforce_strict_after_date` MUST mark `ADR002` slug drift, `ADR004`, `ADR005`, and `ADR010` on older records as `is_grandfathered = true`; `adrkeep audit` SHALL support `--compat-pyadr`, `--deny-warnings`, and `--format text|json|sarif|github`, rejecting unknown formats with `INVALID_FORMAT` (exit `2`).
+`enforce_strict_after_id` and `enforce_strict_after_date` MUST mark `ADR002` slug drift, `ADR004`, `ADR005`, and `ADR010` on older records as `is_grandfathered = true`; `adrkeep audit` SHALL support `--compat-pyadr`, `--deny-warnings`, and `--format text|json|github`, rejecting unknown formats with `INVALID_FORMAT` (exit `2`).
 
 #### Scenario: Watermark suppresses strict rules on legacy records
 - **WHEN** `.adr.toml` sets `enforce_strict_after_id = 45` with legacy `0010` missing headings and `0046` containing `TBD`
@@ -71,13 +69,6 @@ The binary MUST embed `madr-2` (MADR 2.1.2 full), `madr-3` (MADR 3.0.0), `madr-4
 #### Scenario: Unknown template fails before any write
 - **WHEN** `adrkeep init --template nope` runs in an empty directory
 - **THEN** it exits `2` with `UNKNOWN_TEMPLATE` and creates no files
-
-### Requirement: MADR 2.1.2 migration target
-`adrkeep migrate` MUST assign v1 records written in MADR 2.1.2 (`## Decision Outcome` with `### Positive Consequences`) the `madr-2` archetype so ADR004 does not fire on the migrated repository.
-
-#### Scenario: Migrating MADR 2.1.2 records stays audit-clean
-- **WHEN** `adrkeep migrate --all` runs on a repository of MADR 2.1.2 records that audited clean before
-- **THEN** `adrkeep audit --deny-warnings` reports zero `ADR004` findings
 
 ### Requirement: ADR002 honors the sequential id strategy
 `adrkeep audit` MUST NOT report `ADR002` for a numbered record with status `proposed` when `id_strategy = sequential`, since `propose` assigns the number there; `--pre-merge` SHALL still report `ADR006` for it.
