@@ -15,14 +15,14 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
     And file "docs/adr/XXXX-adopt-event-sourcing.md" exists
     When I invoke the "adrkeep" entrypoint with args "accept --json"
     Then the command exits with code 0
-    And file "docs/adr/0001-adopt-event-sourcing.md" exists
+    And file "docs/adr/0002-adopt-event-sourcing.md" exists
     And file "docs/adr/XXXX-adopt-event-sourcing.md" does not exist
-    When I invoke the "adrkeep" entrypoint with args "deprecate 0001 --reason 'Replaced by CDC' --json"
+    When I invoke the "adrkeep" entrypoint with args "deprecate 0002 --reason 'Replaced by CDC' --json"
     Then the command exits with code 0
-    And ADR "0001" has status "deprecated" and frontmatter "deprecation_reason" equal to "Replaced by CDC"
+    And ADR "0002" has status "deprecated" and frontmatter "deprecation_reason" equal to "Replaced by CDC"
     When I invoke the "adrkeep" entrypoint with args "index --mermaid --json"
     Then the command exits with code 0
-    And "docs/adr/index.md" lists "0001" under "Deprecated Records"
+    And "docs/adr/index.md" lists "0002" under "Deprecated Records"
 
   Scenario: git-adr new creates feature branch and git-adr accept commits promotion
     Given an initialized git repository with branch "main"
@@ -69,7 +69,7 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
     And ADR "0001" has status "accepted" and format_version "v2_frontmatter"
 
   Scenario: Audit validates explicit --format values honestly without silent fallback
-    Given an isolated repository directory
+    Given an initialized v2 repository
     When I invoke the "adrkeep" entrypoint with args "audit --format sarif"
     Then the command exits with code 0
     And JSON path "runs.0.tool.driver.name" equals string "adrkeep"

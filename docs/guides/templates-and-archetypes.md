@@ -9,6 +9,34 @@ An archetype is a named ADR template: a sandboxed Jinja2 template (`template.md.
 | `default` | Format v2 (YAML frontmatter) | `status`, `date` | `Context`, `Decision`, `Consequences` | New `.adr.toml` repositories |
 | `legacy-madr2` | Format v1 (MADR 2.1.2) | `* Status:`, `* Date:` | `Context and Problem Statement`, `Decision Outcome` | `pyadr` repositories; auto-selected for Format v1 |
 
+### MADR archetypes (experimental)
+
+These render MADR section layouts inside Format v2 frontmatter and are experimental until ADR-0008 is amended to cover them.
+
+| Archetype | Based on | Required Sections (`##`) |
+| :--- | :--- | :--- |
+| `madr-2` | MADR 2.1.2 (also the target of `adrkeep migrate` for MADR 2.1.2 records) | `Context and Problem Statement`, `Decision Outcome` |
+| `madr-3` | MADR 3.0.0 full | `Context and Problem Statement`, `Considered Options`, `Decision Outcome` |
+| `madr-4` | MADR 4.0.0 full (`Decision Drivers` appears when drivers are given) | same as `madr-3` |
+| `madr-4-minimal` | MADR 4.0.0 minimal | same as `madr-3` |
+
+MADR's bare variants are not shipped: their empty sections would fail the audit's placeholder rules. Unfilled MADR tokens such as `{short title` are rejected as `ADR005`.
+
+Pick the project template when creating the repository with `adrkeep init --template <name>`, which records it as `default_archetype` (an unknown name exits `2` before any file is written).
+
+### The template is an ADR
+
+`adrkeep init` (Format v2) writes two accepted records: `0000` records the decision to use ADRs, and `0001` records the template you chose (`decides: template`, `template: <name>`). A repository that already has records is never renumbered, so it gets no `0001` until you propose one. The `pyadr` persona keeps pyadr's own output.
+
+To change the template, propose it as a decision and accept it:
+
+```bash
+adrkeep propose --type template-decision --template madr-4-minimal
+adrkeep accept
+```
+
+Accepting supersedes the previous template record and then updates `default_archetype` in `.adr.toml`. Each file is written atomically, but the three writes are not one transaction. If a run is interrupted, run `adrkeep accept` again to finish the switch.
+
 Choose one explicitly with `adrkeep propose "Title" --type <archetype>`, or set `default_archetype` in [Configuration](../getting-started/configuration.md).
 
 Inspect what is installed and which tier each archetype resolves from:
@@ -33,6 +61,7 @@ Available template context variables:
 * `owners`, `deciders`, `tags`, `affects` (lists of strings)
 * `review_after` (optional `YYYY-MM-DD` string)
 * `context`, `decision`, `consequences` (prose strings)
+* `options` (considered options; defaults to the title) and `drivers` (decision drivers; the MADR section is omitted when empty), both lists of strings
 
 ---
 

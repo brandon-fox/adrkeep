@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+
+PackageIdentifier: BrandonFox.adrkeep
+PackageVersion: 0.1.0
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: adrkeep-0.1.0-x86_64-pc-windows-msvc\adrkeep.exe
+  PortableCommandAlias: adrkeep
+- RelativeFilePath: adrkeep-0.1.0-x86_64-pc-windows-msvc\pyadr.exe
+  PortableCommandAlias: pyadr
+- RelativeFilePath: adrkeep-0.1.0-x86_64-pc-windows-msvc\git-adr.exe
+  PortableCommandAlias: git-adr
+Commands:
+- adrkeep
+- pyadr
+- git-adr
+Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: Microsoft.VCRedist.2015+.x64
+UpgradeBehavior: uninstallPrevious
+ReleaseDate: 2026-12-12
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/brandon-fox/adrkeep/releases/download/v0.1.0/adrkeep-0.1.0-x86_64-pc-windows-msvc.zip
+  InstallerSha256: 1B55B07F0EE92C62C46976FC0F7DDFD7869FFC98A204CC4EB518229CCF4ED3A0
+ManifestType: installer
+ManifestVersion: 1.12.0

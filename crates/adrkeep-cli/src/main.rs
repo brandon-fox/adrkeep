@@ -18,12 +18,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use adrkeep_core::config::ResolvedConfig;
+use adrkeep_core::git::GitClient;
 use adrkeep_core::models::{
     builtin_command_catalog, builtin_rule_catalog, AdrStatus, AuditSeverity, CapabilitiesReport,
     CliEnvelope, Diagnostic, InvocationPersona,
 };
 use adrkeep_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_target};
 use adrkeep_core::schemas::SchemaKind;
+use adrkeep_core::text::terminal_safe;
 use clap::{Parser, Subcommand};
 
 use commands_audit::{run_audit_cmd, run_templates_list, run_templates_show, AuditCliFlags};
@@ -43,9 +45,10 @@ use commands_release::{run_release, ReleaseAction};
     after_long_help = "Exit codes:\n  0  Success (or audit warnings without --deny-warnings)\n  1  Domain or governance failure: audit errors, invalid state transition, supersession cycle, unparseable ADR, or warnings with --deny-warnings\n  2  Usage, configuration, I/O, or missing/ambiguous target error"
 )]
 struct Cli {
-    /// Repository root path (defaults to current working directory)
-    #[arg(long, global = true, default_value = ".")]
-    repo_root: PathBuf,
+    /// Repository root path (defaults to the git top-level directory, or the current directory
+    /// outside git or when it holds its own `.adr.toml` / `.adr`)
+    #[arg(long, global = true)]
+    repo_root: Option<PathBuf>,
 
     /// Override ADR records directory (takes precedence over environment and config files)
     #[arg(long, global = true)]
@@ -140,6 +143,9 @@ enum Commands {
         /// Merge adrkeep stdio MCP entry into .mcp.json without overwriting other servers
         #[arg(long)]
         mcp: bool,
+        /// ADR template (archetype) to record as `default_archetype`; see `adrkeep templates list`
+        #[arg(long)]
+        template: Option<String>,
     },
 
     /// Propose a new ADR draft (XXXX-slug.md or sequential NNNN-slug.md)
@@ -571,7 +577,7 @@ fn run_inspect(repo_root: &Path, cfg: &ResolvedConfig, target: &str, json_mode: 
                     record.frontmatter.status.as_str(),
                     record.frontmatter.date,
                     record.format_version,
-                    record.title
+                    terminal_safe(&record.title)
                 );
             }
             ExitCode::SUCCESS
@@ -669,11 +675,31 @@ fn run_list(
                 "{id_display} | {:10} | {} | {}",
                 rec.frontmatter.status.as_str(),
                 rec.frontmatter.date,
-                rec.title
+                terminal_safe(&rec.title)
             );
         }
     }
     ExitCode::SUCCESS
+}
+
+/// Resolves the repository root when `--repo-root` is absent: the current directory if it holds its
+/// own adrkeep config (monorepo packages), else the enclosing git top-level, else the current directory.
+fn discover_repo_root() -> PathBuf {
+    let cwd = PathBuf::from(".");
+    let canonical = cwd.canonicalize().unwrap_or(cwd);
+    let Some(top) = GitClient::new(&canonical)
+        .show_toplevel()
+        .and_then(|top| top.canonicalize().ok())
+    else {
+        return canonical;
+    };
+    // The nearest directory between the working directory and the git top level that holds
+    // its own ADR settings wins, so a package inside a monorepo keeps its own records.
+    canonical
+        .ancestors()
+        .take_while(|dir| dir.starts_with(&top))
+        .find(|dir| adrkeep_core::config::has_local_settings(dir))
+        .map_or(top, Path::to_path_buf)
 }
 
 fn main() -> ExitCode {
@@ -718,7 +744,10 @@ fn main() -> ExitCode {
     let persona = detect_persona();
     let non_interactive = detect_non_interactive(cli.non_interactive);
     let env_map: BTreeMap<String, String> = std::env::vars().collect();
-    let repo_root = cli.repo_root.canonicalize().unwrap_or(cli.repo_root);
+    let repo_root = match cli.repo_root {
+        Some(path) => path.canonicalize().unwrap_or(path),
+        None => discover_repo_root(),
+    };
 
     // `schema` and `mcp` bypass initial repo config loading so offline schema queries work
     // anywhere and `adr mcp` reloads `.adr.toml` dynamically per JSON-RPC request.
@@ -778,7 +807,8 @@ fn main() -> ExitCode {
             format,
             agents,
             mcp,
-        } => run_init(ctx, format.as_deref(), agents, mcp),
+            template,
+        } => run_init(ctx, format.as_deref(), agents, mcp, template.as_deref()),
         Commands::Propose {
             title,
             from_json,

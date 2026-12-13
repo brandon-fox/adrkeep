@@ -200,6 +200,10 @@ class PathFilter(unittest.TestCase):
         # Links, docs build and the audit: no cargo tests, no Rust lint, no wheels, no spec validation.
         self.assertEqual(self.on("docs/adr/0015-x.md", "docs/adr/index.md"), ["docs"])
 
+    def test_tool_pins_run_everything(self):
+        # mise.toml / mise.lock pin tools for every job (ADR-0013).
+        self.assertEqual(self.on("mise.toml", "mise.lock"), sorted(ci_changes.GROUPS))
+
     def test_docs_pages_also_run_the_tests_that_read_docs(self):
         self.assertEqual(self.on("docs/guides/x.md"), ["docs", "doctests"])
 

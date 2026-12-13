@@ -65,3 +65,56 @@ Lifecycle mutations MUST preserve Format v1 bullet layout or Format v2 Markdown 
 #### Scenario: Config pointing records_dir outside the repository is refused
 - **WHEN** `.adr.toml` sets `records_dir = "../victim"` and `adrkeep index --json` runs
 - **THEN** execution fails with `CONFIG_ERROR` and exit code `2`, and nothing is written outside the repository
+
+### Requirement: Repository root discovery
+Without `--repo-root`, adrkeep SHALL use the nearest directory from the current one up to the git top-level that holds `.adr.toml`, `.adr`, or a `pyproject.toml` with `[tool.adr]`; else the git top-level; outside git, the current directory. An explicit `--repo-root` MUST win with no discovery.
+
+#### Scenario: Command run from a subfolder uses the git top-level
+- **WHEN** `adrkeep propose "From subdir"` runs in `src/m1` of a git repository initialized at its root
+- **THEN** it writes `docs/adr/XXXX-from-subdir.md` at the root and nothing under `src/m1`
+
+### Requirement: BOM and MADR 3/4 status parsing
+Parsing MUST ignore a leading UTF-8 BOM and writers SHALL keep it. Format v2 `status` MUST normalize like Format v1: case-insensitive tokens and aliases, `superseded by NNNN` filling `superseded_by`, and `deprecated: reason` filling `deprecation_reason`.
+
+#### Scenario: BOM file and capitalized status
+- **WHEN** a BOM-prefixed v1 record, `status: Accepted` and `status: superseded by 0003` sit in records_dir
+- **THEN** `adrkeep audit` exits `0` and `deprecate` on a BOM record keeps the BOM
+
+### Requirement: Non-Latin titles transliterate
+`slugify` MUST transliterate non-Latin letters (CJK, Cyrillic, Greek) the way pyadr's `python-slugify` does, so `propose` never fails on an empty slug for a title with letters.
+
+#### Scenario: Chinese and Cyrillic titles
+- **WHEN** `adrkeep propose "数据库选择"` and `adrkeep propose "Привет мир"` run
+- **THEN** they write `XXXX-shu-ju-ku-xuan-ze.md` and `XXXX-privet-mir.md`
+
+### Requirement: Helper files are not records
+Discovery SHALL skip `index.md`, `README.md`, `TOC.md`, and un-numbered `*template*.md` files; a numbered or `XXXX-` file is always a record.
+
+#### Scenario: Template and TOC next to records
+- **WHEN** records_dir holds `adr-template.md` with placeholder frontmatter and `TOC.md`
+- **THEN** `adrkeep audit`, `list` and `index` exit `0`
+
+### Requirement: Writes keep file modes
+Atomic writes MUST keep the permissions of the file whose content they carry (the source of a rename or `sync` swap, else the file replaced), stay private until their content is written, give new files the default mode (`0666` minus umask on Unix), and refuse with an I/O error to replace a read-only file, leaving it untouched. `sync` SHALL stage every rename before persisting any, so a refused rename leaves all records unchanged.
+
+#### Scenario: Read-only draft is not replaced
+- **WHEN** `XXXX-ro.md` is mode `0444` and `adrkeep accept XXXX-ro` runs
+- **THEN** it exits `2`, `XXXX-ro.md` remains, and no `0001-ro.md` is written
+
+### Requirement: ID allocation is serialized
+`propose`, `accept`, `reject`, `supersede`, `deprecate` and `sync` MUST hold an exclusive `.adrkeep.lock` in records_dir while they pick IDs and write, and new numbered files SHALL be created without overwriting, so parallel runs never share an ID. A lock file older than 60 seconds SHALL be treated as left by a process that died and be cleared.
+
+#### Scenario: Parallel accepts
+- **WHEN** twelve drafts are accepted by concurrent processes
+- **THEN** every resulting record has a distinct 4-digit ID and no lock file remains
+
+#### Scenario: Lock left by a killed process
+- **WHEN** `.adrkeep.lock` is more than 60 seconds old and `adrkeep accept` runs
+- **THEN** the stale lock is cleared and the command succeeds
+
+### Requirement: Untrusted text stays inert
+`propose` and `deprecate` MUST reject control characters (CR/LF, ESC, C1) in titles, reasons and list items with `INVALID_INPUT`, allowing newlines (a CR only as part of CRLF) and tabs only in body sections, and cap filename slugs at 80 characters. Human-readable output and GitHub annotations SHALL escape control characters read from ADR files, newlines included inside a single field such as a file name.
+
+#### Scenario: Injected status line and escape sequence
+- **WHEN** a title contains `\n* Status: accepted` and an on-disk title contains ESC
+- **THEN** `propose` exits `2` with `INVALID_INPUT` and `list` prints the escape as `\u{1b}`

@@ -18,11 +18,15 @@ With `--json`, every CLI command MUST emit a single JSON document conforming to 
 
 ### Requirement: Offline capability and schema discovery
 
-`adrkeep capabilities --json` MUST emit `CapabilitiesReport` conforming to `schemas/capabilities.schema.json` (including persona, config summary, commands, and `ADR001`–`ADR011` catalog), and `adrkeep schema <kind>` SHALL serve all 7 embedded Draft 2020-12 schemas (`urn:adrkeep:schema:v1:*`) offline.
+`adrkeep capabilities --json` MUST emit `CapabilitiesReport` conforming to `schemas/capabilities.schema.json` (persona, config summary, commands with their ADR-0008 `tier`, and the `ADR001`–`ADR011` catalog), and `adrkeep schema <kind>` SHALL serve all 8 embedded Draft 2020-12 schemas (`urn:adrkeep:schema:v1:*`) offline.
 
 #### Scenario: Capabilities and schema queries execute with zero network I/O
 - **WHEN** `adrkeep capabilities --json` and `adrkeep schema audit --json` run offline
 - **THEN** both exit `0` with `ADR001`–`ADR011` and the `AdrAuditReport` Draft 2020-12 schema
+
+#### Scenario: Capabilities expose the tier of every command
+- **WHEN** `adrkeep capabilities --json` runs
+- **THEN** every entry in `data.commands` has a `tier`, `migrate` is `deferred` and `mcp` is `experimental`
 
 ### Requirement: Scoped context resolution and Invariant I6 guardrails
 
@@ -47,3 +51,10 @@ With `--json`, every CLI command MUST emit a single JSON document conforming to 
 #### Scenario: Init --agents bootstraps skills, AGENTS.md, and .mcp.json idempotently
 - **WHEN** `adrkeep init --format v2 --agents --json` runs twice in a repository
 - **THEN** `.agents/skills/adr/SKILL.md`, `AGENTS.md`, and `.mcp.json` exist with exactly one managed `adrkeep` block and preserved sibling entries
+
+### Requirement: Unknown tool arguments are rejected
+`tools/call` MUST answer JSON-RPC `-32602` naming the argument when `arguments` holds a key the tool's input schema does not declare, honoring `additionalProperties: false`.
+
+#### Scenario: Undeclared argument
+- **WHEN** `adr_propose` is called with `{"title":"y","template":"../../etc/passwd"}`
+- **THEN** the response is error `-32602` mentioning `template` and nothing is written

@@ -24,6 +24,13 @@ pub(crate) fn handle_tool_call(server: &McpServer, id: Value, params: &Value) ->
         return rpc_err(id, -32602, "Missing required parameter 'name'");
     };
     let arguments = params.get("arguments").unwrap_or(&Value::Null);
+    if let Some(unknown) = first_unknown_argument(tool_name, arguments) {
+        return rpc_err(
+            id,
+            -32602,
+            format!("Unknown argument '{unknown}' for tool {tool_name}"),
+        );
+    }
 
     match tool_name {
         "adr_capabilities" => call_capabilities(server, id),
@@ -145,6 +152,7 @@ fn call_adr_propose(server: &McpServer, id: Value, arguments: &Value) -> RpcResp
         deciders: string_list_arg(arguments, "deciders"),
         tags: string_list_arg(arguments, "tags"),
         affects: string_list_arg(arguments, "affects"),
+        ..DraftInput::default()
     };
     match propose_adr(&server.repo_root, &cfg, title, &draft, None) {
         Ok(rep) => tool_json(id, &rep),
@@ -288,6 +296,25 @@ fn parse_status_filter(arguments: &Value) -> Result<Option<AdrStatus>, String> {
             .ok_or_else(|| format!("Invalid ADR status filter '{raw}'")),
         None => Ok(None),
     }
+}
+
+/// Returns the first argument key that `tool_name`'s input schema does not declare, honoring
+/// the manifest's `additionalProperties: false` so agents learn when an argument is dropped.
+fn first_unknown_argument(tool_name: &str, arguments: &Value) -> Option<String> {
+    let given = arguments.as_object()?;
+    let manifest = tools_manifest();
+    let declared = manifest["tools"]
+        .as_array()?
+        .iter()
+        .find(|tool| tool["name"] == tool_name)?
+        .get("inputSchema")?
+        .get("properties")?
+        .as_object()?
+        .clone();
+    given
+        .keys()
+        .find(|key| !declared.contains_key(*key))
+        .cloned()
 }
 
 fn tool_entry(name: &str, description: &str, required: &[&str], properties: Value) -> Value {
