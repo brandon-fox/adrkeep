@@ -92,8 +92,8 @@ nav:
       - Codebase Walkthrough: contributing/codebase-walkthrough.md
       - How to Extend adrkeep: contributing/how-to-extend.md
   - Specs & ADRs:
-      - Product Requirements (PRD): PRD.md
-      - Data Model & Invariants (ERD): ERD.md
+      - Product Charter: PRD.md
+      - Data Model & Invariants: ERD.md
       - Technical Spec (SPEC): SPEC.md
       - Architecture Decision Records:
           - adr/index.md
