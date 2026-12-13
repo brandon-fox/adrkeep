@@ -142,6 +142,9 @@ enum Commands {
         /// Merge adrkeep stdio MCP entry into .mcp.json without overwriting other servers
         #[arg(long)]
         mcp: bool,
+        /// ADR template (archetype) to record as `default_archetype`; see `adrkeep templates list`
+        #[arg(long)]
+        template: Option<String>,
     },
 
     /// Propose a new ADR draft (XXXX-slug.md or sequential NNNN-slug.md)
@@ -782,7 +785,8 @@ fn main() -> ExitCode {
             format,
             agents,
             mcp,
-        } => run_init(ctx, format.as_deref(), agents, mcp),
+            template,
+        } => run_init(ctx, format.as_deref(), agents, mcp, template.as_deref()),
         Commands::Propose {
             title,
             from_json,

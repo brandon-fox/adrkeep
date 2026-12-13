@@ -105,4 +105,5 @@ nav:
           - "0006: MkDocs & Rustdoc Site": adr/0006-mkdocs-material-and-rustdoc-documentation-site.md
           - "0007: Release Readiness Gates": adr/0007-read-only-release-readiness-gates-alongside-release-please.md
           - "0008: v0.1 Scope": adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md
+  - Stability & Support: reference/stability.md
   - API Reference: reference/api-docs.md

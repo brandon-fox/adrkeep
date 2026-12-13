@@ -47,6 +47,17 @@ v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](https://github.com/brand
 
 ---
 
+## Install
+
+```bash
+pip install adrkeep                    # or: pipx install adrkeep / uv tool install adrkeep
+mise use github:brandon-fox/adrkeep    # prebuilt binary, no Python or Rust needed
+```
+
+Both put `adrkeep`, `pyadr`, and `git-adr` on `PATH`. Prebuilt archives for Linux, macOS, and Windows are on each [GitHub Release](https://github.com/brandon-fox/adrkeep/releases). See [Getting Started](https://github.com/brandon-fox/adrkeep/blob/main/docs/getting-started/index.md) for pinning with `mise.toml` and other options.
+
+---
+
 ## Quickstart (From Source)
 
 ### Build From Source (Cargo)
@@ -121,6 +132,7 @@ Explore [`CONTRIBUTING.md`](https://github.com/brandon-fox/adrkeep/blob/main/CON
 
 ## Documentation, Specifications & Governance
 
+* **Stability & Support (what semver covers, support window, verifying releases):** [`docs/reference/stability.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/reference/stability.md)
 * **Getting Started & User Guides:** [`docs/getting-started/index.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/getting-started/index.md) · [`docs/reference/cli.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/reference/cli.md) · [`docs/guides/auditing-and-ci.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/guides/auditing-and-ci.md)
 * **Living Behavioral Specifications (OpenSpec):** [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs)
 * **Draft 2020-12 Wire Schemas:** [schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas)

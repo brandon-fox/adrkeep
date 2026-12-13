@@ -42,9 +42,20 @@ RULES = (
         ),
         ALL,
     ),
-    # Workflows no PR job exercises; zizmor (always on) covers them. The perf report script
-    # only feeds maintenance.yml; the always-on CI self-test covers it.
-    ((".github/workflows/*", ".github/dependabot.yml", ".github/actions/*", "scripts/ci_perf.py"), NONE),
+    # Workflows no PR job exercises; zizmor (always on) covers them. The perf report and
+    # Homebrew formula scripts only feed maintenance.yml / release-verify.yml; the always-on
+    # CI self-test covers them. packaging/ holds hand-submitted manifests no job reads.
+    (
+        (
+            ".github/workflows/*",
+            ".github/dependabot.yml",
+            ".github/actions/*",
+            "scripts/ci_perf.py",
+            "scripts/homebrew_formula.py",
+            "packaging/*",
+        ),
+        NONE,
+    ),
     # Rust sources and everything the Rust tests read.
     (
         ("crates/*", "Cargo.toml", "Cargo.lock", ".cargo/*", "rust-toolchain*", "rustfmt.toml", "clippy.toml"),

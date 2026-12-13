@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
+
+PackageIdentifier: BrandonFox.adrkeep
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: Brandon Fox
+PublisherUrl: https://github.com/brandon-fox
+PublisherSupportUrl: https://github.com/brandon-fox/adrkeep/issues
+PackageName: adrkeep
+PackageUrl: https://github.com/brandon-fox/adrkeep
+License: MIT
+LicenseUrl: https://github.com/brandon-fox/adrkeep/blob/main/LICENSE
+ShortDescription: Architecture Decision Records in git, with a pyadr-compatible CLI and agent-native JSON output.
+Description: adrkeep keeps Architecture Decision Records in your repository. It installs adrkeep plus drop-in pyadr and git-adr commands, reads existing pyadr repositories as they are, and audits ADRs before merge.
+Moniker: adrkeep
+Tags:
+- adr
+- architecture
+- decision-records
+- documentation
+- git
+- pyadr
+ReleaseNotesUrl: https://github.com/brandon-fox/adrkeep/releases/tag/v0.1.0
+ManifestType: defaultLocale
+ManifestVersion: 1.12.0

@@ -229,6 +229,7 @@ Options:
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --mcp                        Merge adrkeep stdio MCP entry into .mcp.json without overwriting other servers
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
+      --template <TEMPLATE>        ADR template (archetype) to record as `default_archetype`; see `adrkeep templates list`
   -h, --help                       Print help
 ```
 

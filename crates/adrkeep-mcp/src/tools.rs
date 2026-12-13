@@ -140,6 +140,7 @@ fn call_adr_propose(server: &McpServer, id: Value, arguments: &Value) -> RpcResp
         deciders: string_list_arg(arguments, "deciders"),
         tags: string_list_arg(arguments, "tags"),
         affects: string_list_arg(arguments, "affects"),
+        ..DraftInput::default()
     };
     match propose_adr(&server.repo_root, &cfg, title, &draft, None) {
         Ok(rep) => tool_json(id, &rep),
