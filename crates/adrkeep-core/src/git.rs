@@ -93,6 +93,14 @@ impl GitClient {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
 
+    /// Returns the absolute top-level directory of the work tree containing `workdir`, if any.
+    pub fn show_toplevel(&self) -> Option<PathBuf> {
+        self.run_args(["rev-parse", "--show-toplevel"])
+            .ok()
+            .filter(|out| !out.is_empty())
+            .map(PathBuf::from)
+    }
+
     /// Returns `true` when `workdir` is inside an active git work tree.
     pub fn is_inside_work_tree(&self) -> bool {
         self.run_args(["rev-parse", "--is-inside-work-tree"])
