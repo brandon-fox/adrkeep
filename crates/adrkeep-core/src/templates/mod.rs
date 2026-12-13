@@ -88,6 +88,7 @@ impl ResolvedArchetype {
                 .filter(|s| s.required)
                 .map(|s| s.heading.clone())
                 .collect(),
+            active: false,
         }
     }
 }
@@ -107,6 +108,10 @@ pub struct TemplateRenderContext {
     pub context: String,
     pub decision: String,
     pub consequences: String,
+    /// Considered options (MADR `## Considered Options`); defaults to the chosen title.
+    pub options: Vec<String>,
+    /// Decision drivers (MADR `## Decision Drivers`); the section is omitted when empty.
+    pub drivers: Vec<String>,
 }
 
 /// Errors raised when resolving, parsing `schema.yaml`, or rendering an archetype.
@@ -281,7 +286,11 @@ pub fn list_archetypes(repo_root: &Path, cfg: &ResolvedConfig) -> Vec<ArchetypeD
     names
         .into_iter()
         .filter_map(|name| resolve_archetype(repo_root, cfg, &name).ok())
-        .map(|arch| arch.descriptor())
+        .map(|arch| {
+            let mut desc = arch.descriptor();
+            desc.active = desc.name == cfg.default_archetype;
+            desc
+        })
         .collect()
 }
 
@@ -316,6 +325,8 @@ pub fn render_archetype(
         context => ctx.context.clone(),
         decision => ctx.decision.clone(),
         consequences => ctx.consequences.clone(),
+        options => ctx.options.clone(),
+        drivers => ctx.drivers.clone(),
     );
     let mut rendered = tmpl.render(mj_ctx).map_err(|err| TemplateError::Render {
         archetype: arch.name.clone(),
@@ -348,15 +359,42 @@ mod tests {
             context: "Current tokens are plain JWTs.".to_string(),
             decision: "Adopt AEAD envelope encryption.".to_string(),
             consequences: "Minor CPU overhead on verify.".to_string(),
+            options: vec!["Adopt AEAD".to_string(), "Keep plain JWTs".to_string()],
+            drivers: vec!["Token theft risk".to_string()],
         }
     }
 
     #[test]
-    fn all_six_builtins_render_and_reparse_cleanly() {
+    fn madr_templates_render_options_drivers_and_metadata() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        for name in ["madr-2", "madr-3", "madr-4", "madr-4-minimal"] {
+            let arch = resolve_archetype(dir.path(), &cfg, name).expect("resolve");
+            let out = render_archetype(&arch, &sample_ctx(name)).expect("render");
+            assert!(
+                out.contains("* Adopt AEAD\n* Keep plain JWTs\n"),
+                "{name} options"
+            );
+            assert!(out.contains("owners:"), "{name} owners");
+            assert!(out.contains("affects:"), "{name} affects");
+            assert!(
+                out.contains("review_after: 2027-03-01"),
+                "{name} review_after"
+            );
+            assert_eq!(
+                out.contains("## Decision Drivers\n\n* Token theft risk\n"),
+                name != "madr-4-minimal",
+                "{name} drivers"
+            );
+        }
+    }
+
+    #[test]
+    fn all_builtins_render_and_reparse_cleanly() {
         let dir = TempDir::new().expect("tempdir");
         let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
         let list = list_archetypes(dir.path(), &cfg);
-        assert_eq!(list.len(), 6);
+        assert_eq!(list.len(), 10);
 
         for item in list {
             let arch = resolve_archetype(dir.path(), &cfg, &item.name).expect("resolve");
@@ -439,7 +477,7 @@ mod tests {
         assert_eq!(default.tier, TemplateTier::OrgPack.as_str());
         assert_eq!(
             listed.len(),
-            6,
+            10,
             "an override must not add a duplicate entry"
         );
     }

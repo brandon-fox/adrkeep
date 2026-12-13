@@ -22,6 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # CHANGELOG commit links are checked against history
       - name: README links are absolute (PyPI renders README with no repo base)
         run: python3 scripts/check_pypi_readme.py
       # lychee version and checksum come from mise.toml / mise.lock (ADR-0013).
@@ -35,5 +36,8 @@ jobs:
         run: >-
           lychee --no-progress --max-retries 3
           --root-dir "$GITHUB_WORKSPACE"
+          --exclude '^https://github\.com/brandon-fox/adrkeep/commit/'
           --remap "https://github\.com/brandon-fox/adrkeep/(?:blob|tree)/main/(.*) file://$GITHUB_WORKSPACE/\$1"
           README.md CHANGELOG.md CONTRIBUTING.md 'docs/**/*.md'
+      - name: CHANGELOG commit links exist in git history (github.com 503s them, #107)
+        run: git rev-list --all | python3 scripts/check_changelog_commits.py

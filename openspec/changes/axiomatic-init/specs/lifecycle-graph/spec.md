@@ -18,7 +18,7 @@
 - **THEN** the written files equal the pyadr 0.19 `init` output
 
 ### Requirement: Template changes are decisions
-`adrkeep propose --type template-decision --template <name>` SHALL draft an ADR with `decides: template`, and `adrkeep accept` on it MUST supersede the previous live template ADR and set `default_archetype` in `.adr.toml`. Each file write is atomic (temp file + rename) and ordered new ADR, old ADR, config last; multi-file atomicity is NOT claimed. A crash between writes leaves a state `adrkeep audit` reports (`ADR009` or `ADR012`), and re-running `accept` completes it idempotently.
+`adrkeep propose --type template-decision --template <name>` SHALL draft an ADR with `decides: template`, and `adrkeep accept` on it MUST supersede the previous live template ADR and set `default_archetype` in `.adr.toml`. Each file write is atomic (temp file + rename) and ordered new ADR, old ADR, config last; multi-file atomicity is NOT claimed. A crash between writes leaves a state `adrkeep audit` reports (`ADR009` or `ADR014`), and re-running `accept` completes it idempotently.
 
 #### Scenario: Switching template via a new ADR
 - **WHEN** a `template-decision` ADR naming `madr-4-minimal` is accepted in a repository whose live template ADR is `0001`
@@ -26,4 +26,4 @@
 
 #### Scenario: Interrupted accept is detected and resumable
 - **WHEN** `accept` of a template-decision ADR stops after writing the new ADR but before `.adr.toml`
-- **THEN** `adrkeep audit` exits `1` with `ADR012` and re-running `adrkeep accept` completes the switch with exit `0`
+- **THEN** `adrkeep audit` exits `1` with `ADR014` and re-running `adrkeep accept` completes the switch with exit `0`

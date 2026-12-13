@@ -29,9 +29,11 @@ Designed to replace `pyadr` across multi-repository engineering organizations—
 
 v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](https://github.com/brandon-fox/adrkeep/blob/main/docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)).
 
-* **Supported (v0.1 contract):** `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `list`, `inspect`, `audit`/`check-adr-repo`, `pre-merge-checks`, `helper`, `commit`, `config`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, and the pre-commit hooks.
-* **Experimental (outside semver):** `mcp`, `context`, `capabilities`, `schema`, `graph`, `init --agents`.
-* **Deferred (present in the code, not supported):** SARIF output, `migrate`, fleet aggregation, and the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`).
+<!-- BEGIN GENERATED: tiers (crates/adrkeep-cli/tests/tier_lists.rs; regenerate with UPDATE_DOCS=1) -->
+* **Supported (v0.1 contract):** `config`, `inspect`, `list`, `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `audit`/`check-adr-repo`, `pre-merge-checks`, `commit`, `helper`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, the `--json` envelope, and the pre-commit hooks.
+* **Experimental (outside semver):** `capabilities`, `schema`, `templates`, `mcp`, `graph`, `release`, `context`, and `init --agents`.
+* **Deferred (present in the code, not supported):** `migrate`, SARIF output, fleet aggregation, the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`), and org template packs.
+<!-- END GENERATED: tiers -->
 
 ---
 
@@ -42,6 +44,17 @@ v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](https://github.com/brand
 * **Schema-Backed Templates & Repo Audits (`ADR001`–`ADR011`):** 3-tier sandboxed Jinja2 (`minijinja`) archetypes paired with `schema.yaml` contracts, grandfathering watermarks (`enforce_strict_after_id`), `--fix`, and `text` / `json` / `github` output (`sarif` and the four extra archetypes are deferred).
 * **Agent-Native CLI, Scoped Context & Full Stdio MCP (experimental except `--json` and `--non-interactive`):** Universal `--json` envelope (`schemas/cli-envelope.schema.json`), TTY-aware `--non-interactive` execution, `adrkeep capabilities --json`, offline `adrkeep schema <name>`, token-budgeted `adrkeep context` with `do_not_follow` guardrails (`I6`), built-in 12-tool/resource/prompt stdio JSON-RPC 2.0 `adrkeep mcp` server, and idempotent `adrkeep init --agents` / `--mcp` bootstrapping.
 * **SDD + BDD + TDD Verified:** Living behavioral specs ([openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs)) + Draft 2020-12 JSON Schemas ([schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas)), executable Gherkin scenarios (`tests/features/*.feature`), unit/property tests, and Python wheel E2E checks (`tests/wheel_smoke.py`).
+
+---
+
+## Install
+
+```bash
+pip install adrkeep                    # or: pipx install adrkeep / uv tool install adrkeep
+mise use github:brandon-fox/adrkeep    # prebuilt binary, no Python or Rust needed
+```
+
+Both put `adrkeep`, `pyadr`, and `git-adr` on `PATH`. Prebuilt archives for Linux, macOS, and Windows are on each [GitHub Release](https://github.com/brandon-fox/adrkeep/releases). See [Getting Started](https://github.com/brandon-fox/adrkeep/blob/main/docs/getting-started/index.md) for pinning with `mise.toml` and other options.
 
 ---
 
@@ -119,6 +132,7 @@ Explore [`CONTRIBUTING.md`](https://github.com/brandon-fox/adrkeep/blob/main/CON
 
 ## Documentation, Specifications & Governance
 
+* **Stability & Support (what semver covers, support window, verifying releases):** [`docs/reference/stability.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/reference/stability.md)
 * **Getting Started & User Guides:** [`docs/getting-started/index.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/getting-started/index.md) · [`docs/reference/cli.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/reference/cli.md) · [`docs/guides/auditing-and-ci.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/guides/auditing-and-ci.md)
 * **Living Behavioral Specifications (OpenSpec):** [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs)
 * **Draft 2020-12 Wire Schemas:** [schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas)

@@ -29,6 +29,27 @@ adrkeep [..]
 
 ```
 
+### Prebuilt Binary With mise
+
+[mise](https://mise.jdx.dev/) installs the prebuilt release binary from GitHub Releases, with no Python or Rust toolchain:
+
+```bash
+mise use github:brandon-fox/adrkeep
+```
+
+To pin it for everyone working in a repository, commit a `mise.toml`:
+
+```toml
+[tools]
+"github:brandon-fox/adrkeep" = "0.1"
+```
+
+mise picks the archive for your platform, checks its SHA-256, verifies the GitHub build attestation, and puts `adrkeep`, `pyadr`, and `git-adr` side by side on `PATH`. If your network allows a PyPI mirror but not github.com, use `mise use pipx:adrkeep` to install the wheel instead. On Alpine (musl), use `pip` or `pipx:adrkeep`: the release archives are glibc-only.
+
+### Release Archives
+
+Each [GitHub Release](https://github.com/brandon-fox/adrkeep/releases) has `adrkeep-<version>-<target>.tar.gz` for Linux (x86_64, aarch64) and macOS (Intel, Apple silicon), a `.zip` for Windows x64, and `SHA256SUMS.txt`. Unpack it and keep the three binaries in the same directory on `PATH`: `pyadr` and `git-adr` run their sibling `adrkeep`.
+
 ### From Source (Cargo)
 
 Prerequisites: Rust `1.88+` and `git` on `PATH`.

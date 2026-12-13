@@ -149,7 +149,11 @@ pub struct AdrFrontmatter {
     pub archetype: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub owners: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        alias = "decision-makers"
+    )]
     pub deciders: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
@@ -386,6 +390,9 @@ pub struct ArchetypeDescriptor {
     pub max_ttl_days: Option<u32>,
     pub required_frontmatter_keys: Vec<String>,
     pub required_sections: Vec<String>,
+    /// `true` when this archetype is the configured `default_archetype`.
+    #[serde(default)]
+    pub active: bool,
 }
 
 /// Milestone implementation status advertised by `adr capabilities --json`.
@@ -396,11 +403,32 @@ pub enum CommandStatus {
     Planned,
 }
 
+/// ADR-0008 support tier: what the semver contract covers.
+///
+/// This enum, with [`builtin_command_catalog`] and [`builtin_surface_tiers`], is the
+/// single owner of the tier lists; `README.md` and `docs/index.md` are generated from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SupportTier {
+    /// Covered by semver (ADR-0008, ADR-0019).
+    Supported,
+    /// Shipped but may change in any release.
+    Experimental,
+    /// Present in the code, not supported.
+    Deferred,
+}
+
+impl SupportTier {
+    /// All tiers in documentation order.
+    pub const ALL: [Self; 3] = [Self::Supported, Self::Experimental, Self::Deferred];
+}
+
 /// Single subcommand descriptor in [`CapabilitiesReport`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommandDescriptor {
     pub name: String,
     pub status: CommandStatus,
+    pub tier: SupportTier,
     pub milestone: String,
     pub summary: String,
 }
@@ -633,11 +661,23 @@ const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
     ),
 ];
 
+/// ADR-0008 tier of a command. Commands not named here are supported.
+fn command_tier(name: &str) -> SupportTier {
+    match name {
+        "capabilities" | "schema" | "mcp" | "templates" | "context" | "release" | "graph" => {
+            SupportTier::Experimental
+        }
+        "migrate" => SupportTier::Deferred,
+        _ => SupportTier::Supported,
+    }
+}
+
 fn map_commands(rows: &[(&str, &str, &str)], status: CommandStatus) -> Vec<CommandDescriptor> {
     rows.iter()
         .map(|(name, milestone, summary)| CommandDescriptor {
             name: (*name).to_string(),
             status,
+            tier: command_tier(name),
             milestone: (*milestone).to_string(),
             summary: (*summary).to_string(),
         })
@@ -649,6 +689,30 @@ pub fn builtin_command_catalog() -> Vec<CommandDescriptor> {
     let mut all = map_commands(READY_COMMANDS, CommandStatus::Ready);
     all.extend(map_commands(PLANNED_COMMANDS, CommandStatus::Planned));
     all
+}
+
+/// Non-command surfaces (flags, personas, archetypes, formats) and their ADR-0008 tier.
+const SURFACE_TIERS: &[(&str, SupportTier)] = &[
+    ("the `pyadr` and `git-adr` personas", SupportTier::Supported),
+    (
+        "the `default` and `legacy-madr2` archetypes",
+        SupportTier::Supported,
+    ),
+    ("the `--json` envelope", SupportTier::Supported),
+    ("the pre-commit hooks", SupportTier::Supported),
+    ("`init --agents`", SupportTier::Experimental),
+    ("SARIF output", SupportTier::Deferred),
+    ("fleet aggregation", SupportTier::Deferred),
+    (
+        "the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`)",
+        SupportTier::Deferred,
+    ),
+    ("org template packs", SupportTier::Deferred),
+];
+
+/// Returns the ADR-0008 tier of each non-command surface, in documentation order.
+pub fn builtin_surface_tiers() -> Vec<(&'static str, SupportTier)> {
+    SURFACE_TIERS.to_vec()
 }
 
 /// Returns metadata for all eleven built-in governance rules (`ADR001`–`ADR011`).

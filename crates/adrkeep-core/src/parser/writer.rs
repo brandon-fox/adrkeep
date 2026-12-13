@@ -314,7 +314,7 @@ fn migrate_v1_body(raw: &str, file_path: &str) -> Result<String, ParseError> {
     let rec = parse_adr_str(raw, file_path)?;
     let mut fm = rec.frontmatter;
     if fm.archetype == "legacy-madr2" {
-        fm.archetype = "default".to_string();
+        fm.archetype = "madr-2".to_string();
     }
     let yaml = serde_yaml::to_string(&fm).map_err(|err| {
         ParseError::adr003(
