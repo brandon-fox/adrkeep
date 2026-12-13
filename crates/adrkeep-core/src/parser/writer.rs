@@ -16,7 +16,7 @@ use crate::models::{AdrFrontmatter, AdrStatus, FormatVersion};
 use super::frontmatter_v2::{has_frontmatter_prefix, split_frontmatter};
 use super::lines::is_valid_iso_date;
 use super::markdown::parse_markdown_body;
-use super::{parse_adr_str, ParseError};
+use super::{parse_adr_str, strip_bom, ParseError, UTF8_BOM};
 
 /// Declarative metadata/title patch applied by lifecycle transitions (`accept`,
 /// `reject`, `deprecate`, `supersede`).
@@ -206,7 +206,9 @@ fn patch_v2(raw: &str, patch: &MutationPatch) -> Result<String, ParseError> {
     };
     // Validate against the typed model, but mutate the raw mapping so fields the
     // model doesn't know about (archetype-specific keys) survive the write.
-    let _: AdrFrontmatter = serde_yaml::from_str(split.yaml_slice).map_err(invalid_yaml)?;
+    // Same normalization as the parser, so `status: Accepted` or `approved` stays writable.
+    let _: AdrFrontmatter =
+        crate::parser::frontmatter_v2::deserialize_frontmatter(&split, "<memory>")?;
     let mut fm: serde_yaml::Mapping =
         serde_yaml::from_str(split.yaml_slice).map_err(invalid_yaml)?;
     let set = |fm: &mut serde_yaml::Mapping, key: &str, value: &str| {
@@ -272,16 +274,27 @@ fn patch_v2(raw: &str, patch: &MutationPatch) -> Result<String, ParseError> {
     Ok(format!("---{eol}{yaml}---{eol}{body}"))
 }
 
-/// Applies `patch` to `raw` in memory while preserving its original [`FormatVersion`].
+/// Re-applies a leading UTF-8 BOM when `original` had one, so writers keep the file's encoding.
+fn keep_bom(original: &str, rewritten: String) -> String {
+    if original.starts_with(UTF8_BOM) {
+        format!("{UTF8_BOM}{rewritten}")
+    } else {
+        rewritten
+    }
+}
+
+/// Applies `patch` to `raw` in memory while preserving its original [`FormatVersion`] and any BOM.
 pub fn apply_patch(
     raw: &str,
     format: FormatVersion,
     patch: &MutationPatch,
 ) -> Result<String, ParseError> {
-    match format {
-        FormatVersion::V1Madr2 => Ok(patch_v1(raw, patch)),
-        FormatVersion::V2Frontmatter => patch_v2(raw, patch),
-    }
+    let body = strip_bom(raw);
+    let patched = match format {
+        FormatVersion::V1Madr2 => patch_v1(body, patch),
+        FormatVersion::V2Frontmatter => patch_v2(body, patch)?,
+    };
+    Ok(keep_bom(raw, patched))
 }
 
 /// Converts a legacy Format v1 (`MADR 2.1.2`) ADR into Format v2 YAML frontmatter.
@@ -290,9 +303,14 @@ pub fn apply_patch(
 /// strips those header bullets below `# <Title>`, and preserves the prose body verbatim.
 /// Already-v2 documents are returned unchanged.
 pub fn migrate_v1_to_v2(raw: &str, file_path: &str) -> Result<String, ParseError> {
-    if has_frontmatter_prefix(raw) {
+    if has_frontmatter_prefix(strip_bom(raw)) {
         return Ok(raw.to_string());
     }
+    let migrated = migrate_v1_body(strip_bom(raw), file_path)?;
+    Ok(keep_bom(raw, migrated))
+}
+
+fn migrate_v1_body(raw: &str, file_path: &str) -> Result<String, ParseError> {
     let rec = parse_adr_str(raw, file_path)?;
     let mut fm = rec.frontmatter;
     if fm.archetype == "legacy-madr2" {

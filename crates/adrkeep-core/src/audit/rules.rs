@@ -30,6 +30,10 @@ pub(crate) struct ParsedAuditDoc {
 
 impl ParsedAuditDoc {
     pub(crate) fn from_raw(record: AdrRecord, raw: String) -> Self {
+        let raw = match raw.strip_prefix(crate::parser::UTF8_BOM) {
+            Some(rest) => rest.to_string(),
+            None => raw,
+        };
         let mut yaml_slice = String::new();
         let mut yaml_start_line = 1usize;
         let mut yaml_end_line = 0usize;
