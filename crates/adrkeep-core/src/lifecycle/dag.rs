@@ -165,6 +165,8 @@ mod tests {
                 superseded_by: superseded_by.map(ToString::to_string),
                 relates_to: Vec::new(),
                 deprecation_reason: None,
+                decides: None,
+                template: None,
             },
             sections: Vec::new(),
             links: Vec::new(),

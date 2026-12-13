@@ -54,6 +54,15 @@
     },
     "deprecation_reason": {
       "type": ["string", "null"]
+    },
+    "decides": {
+      "type": "string",
+      "enum": ["template"],
+      "description": "Project-level fact this record decides. `template` marks the record that chooses the ADR template."
+    },
+    "template": {
+      "type": "string",
+      "description": "Archetype name chosen by a record with decides: template."
     }
   }
 }

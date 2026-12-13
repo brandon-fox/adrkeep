@@ -47,7 +47,9 @@
         "supersedes": { "type": "array", "items": { "type": "string" } },
         "superseded_by": { "type": ["string", "null"] },
         "relates_to": { "type": "array", "items": { "type": "string" } },
-        "deprecation_reason": { "type": ["string", "null"] }
+        "deprecation_reason": { "type": ["string", "null"] },
+        "decides": { "type": ["string", "null"] },
+        "template": { "type": ["string", "null"] }
       }
     },
     "sections": {

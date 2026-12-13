@@ -6,7 +6,7 @@ Feature: affects globs may point into dot-directories
   @issue-95
   Scenario: An affects glob under .github is live
     Given an initialized v2 repository
-    And file "docs/adr/0001-pin-ci-actions.md" containing:
+    And file "docs/adr/0002-pin-ci-actions.md" containing:
       """
       ---
       status: accepted

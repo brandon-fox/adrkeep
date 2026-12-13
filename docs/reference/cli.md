@@ -254,6 +254,7 @@ Options:
       --no-branch                    Skip automatic branch creation (for git-adr persona)
   -n, --non-interactive              Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
       --type <ARCHETYPE>             Archetype name (e.g. default, security-waiver, data-contract, vendor-eval, rfc-lite) [alias: --archetype]
+      --template <TEMPLATE>          Template the record chooses (with `--type template-decision`; see `templates list`)
       --review-after <REVIEW_AFTER>  ISO-8601 review_after expiry date (YYYY-MM-DD)
       --owner <OWNERS>               Owner team/handle (repeatable)
       --decider <DECIDERS>           Decider name/handle (repeatable)

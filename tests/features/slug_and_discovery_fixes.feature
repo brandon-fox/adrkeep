@@ -8,14 +8,14 @@ Feature: Slugs and discovery fit real ADR logs
 
   @issue-148
   Scenario: Numbered H1 prefixes are not slug drift
-    Given file "docs/adr/0001-use-x.md" containing:
+    Given file "docs/adr/0002-use-x.md" containing:
       """
       ---
       status: accepted
       date: 2020-01-01
       ---
 
-      # ADR-0001: Use X
+      # ADR-0002: Use X
 
       ## Context
 
@@ -29,7 +29,7 @@ Feature: Slugs and discovery fit real ADR logs
 
       Q.
       """
-    And file "docs/adr/0002-use-y.md" containing:
+    And file "docs/adr/0003-use-y.md" containing:
       """
       # 2. Use Y
 
@@ -48,8 +48,8 @@ Feature: Slugs and discovery fit real ADR logs
     Then the command exits with code 0
     When I invoke the "adrkeep" entrypoint with args "sync --json"
     Then the command exits with code 0
-    And file "docs/adr/0001-use-x.md" exists
-    And file "docs/adr/0002-use-y.md" exists
+    And file "docs/adr/0002-use-x.md" exists
+    And file "docs/adr/0003-use-y.md" exists
 
   @issue-149
   Scenario Outline: Non-Latin titles get the same transliterated slug as pyadr

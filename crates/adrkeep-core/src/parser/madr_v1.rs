@@ -202,6 +202,8 @@ pub fn parse_v1_record(content: &str, file_path: &str) -> Result<AdrRecord, Pars
         superseded_by,
         relates_to: Vec::new(),
         deprecation_reason,
+        decides: None,
+        template: None,
     };
 
     Ok(AdrRecord {
