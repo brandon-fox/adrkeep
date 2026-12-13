@@ -12,7 +12,7 @@ pub mod dag;
 pub mod index;
 pub mod lock;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -77,6 +77,15 @@ pub enum LifecycleError {
     /// Computed numeric ID collides with an existing file (`ADR001` / Invariant I1).
     #[error("duplicate ADR ID collision '{numeric_id}' at '{path}'")]
     DuplicateId { numeric_id: String, path: String },
+    /// Two or more records share a numeric ID, so any answer keyed by ID would be partial
+    /// (`ADR001`, Invariant I1). Each entry is one ID and every file that carries it.
+    #[error(
+        "duplicate ADR IDs make the record set ambiguous: {}",
+        describe_collisions(collisions)
+    )]
+    AmbiguousRecordSet {
+        collisions: Vec<(String, Vec<String>)>,
+    },
     /// Underlying `git` CLI error during branch/stage/commit automation.
     #[error(transparent)]
     Git(#[from] GitError),
@@ -86,6 +95,46 @@ pub enum LifecycleError {
     /// Effective `records_dir` is not a directory, so an audit would check nothing (exit code `2`).
     #[error("records_dir '{path}' does not exist or is not a directory")]
     RecordsDirMissing { path: String },
+}
+
+/// Remediation for duplicate numeric IDs: there is no renumber command, so it is a manual fix.
+pub const DUPLICATE_ID_HINT: &str = "Rename all but one file of each pair to an unused 4-digit ID by hand, \
+update `supersedes` / `superseded_by` / `relates_to` references and `ADR-NNNN` citations in source comments \
+that meant the renamed record, then rerun `adrkeep audit`.";
+
+fn describe_collisions(collisions: &[(String, Vec<String>)]) -> String {
+    collisions
+        .iter()
+        .map(|(id, paths)| format!("{id} ({})", paths.join(", ")))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// Fails closed with [`LifecycleError::AmbiguousRecordSet`] when any numeric ID is carried by
+/// more than one record, so ID-keyed answers (context, graph) are never silently partial.
+pub fn ensure_unique_ids(records: &[AdrRecord]) -> Result<(), LifecycleError> {
+    let mut by_id: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for rec in records {
+        if let Some(ref id) = rec.numeric_id {
+            by_id
+                .entry(id.as_str())
+                .or_default()
+                .push(rec.file_path.clone());
+        }
+    }
+    let collisions: Vec<(String, Vec<String>)> = by_id
+        .into_iter()
+        .filter(|(_, paths)| paths.len() > 1)
+        .map(|(id, mut paths)| {
+            paths.sort();
+            (id.to_string(), paths)
+        })
+        .collect();
+    if collisions.is_empty() {
+        Ok(())
+    } else {
+        Err(LifecycleError::AmbiguousRecordSet { collisions })
+    }
 }
 
 fn simple_diag(code: &str, file_path: Option<String>, message: String, hint: &str) -> Diagnostic {
@@ -108,7 +157,8 @@ impl LifecycleError {
             Self::InvalidStateTransition { .. }
             | Self::AlreadyExists { .. }
             | Self::DagViolation { .. }
-            | Self::DuplicateId { .. } => 1,
+            | Self::DuplicateId { .. }
+            | Self::AmbiguousRecordSet { .. } => 1,
             Self::Io { .. }
             | Self::Template(_)
             | Self::NoProposedAdr
@@ -167,6 +217,14 @@ impl LifecycleError {
                 Some(path.clone()),
                 self.to_string(),
                 "Resolve duplicate numeric IDs with distinct 4-digit prefixes.",
+            ),
+            Self::AmbiguousRecordSet { collisions } => simple_diag(
+                "ADR001",
+                collisions
+                    .first()
+                    .and_then(|(_, paths)| paths.first().cloned()),
+                self.to_string(),
+                DUPLICATE_ID_HINT,
             ),
             Self::Git(_) => simple_diag(
                 "GIT_ERROR",

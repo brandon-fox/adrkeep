@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use crate::config::ResolvedConfig;
 use crate::git::GitClient;
-use crate::lifecycle::LifecycleError;
+use crate::lifecycle::{ensure_unique_ids, LifecycleError};
 use crate::models::{ActiveDecision, AdrRecord, AdrStatus, ContextBundle, DoNotFollowNotice};
 use crate::parser::{discover_adr_files, parse_adr_file};
 
@@ -73,6 +73,9 @@ struct ScopedMatch {
 
 /// Resolves token-budgeted active ADRs and `do_not_follow` guardrails for target paths or a git diff.
 ///
+/// Fails closed with `ADR001` when two records share a numeric ID: an ID-keyed bundle would
+/// silently drop one of them and could miss a `do_not_follow` guardrail.
+///
 /// Enforces **Invariant I6**: only `accepted` records enter `active_decisions`, while
 /// matched `rejected`, `deprecated`, and `superseded` records are routed to `do_not_follow`
 /// (with `superseded_by` chains followed toward active replacements).
@@ -95,6 +98,7 @@ pub fn resolve_context(
 
     let queried_paths = collect_queried_paths(repo_root, query)?;
     let records = load_all_records(repo_root, cfg)?;
+    ensure_unique_ids(&records)?;
     let by_id = build_id_index(&records);
     let cited_by = collect_source_citations(repo_root, &queried_paths);
 
@@ -807,6 +811,69 @@ mod tests {
         let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
         init_repo(dir.path(), &cfg, FormatVersion::V2Frontmatter, false).expect("init");
         (dir, cfg)
+    }
+
+    fn write_v2(dir: &Path, name: &str, status: &str, extra: &str) {
+        let title = name.trim_end_matches(".md");
+        fs::write(
+            dir.join("docs/adr").join(name),
+            format!("---\nstatus: {status}\ndate: 2026-01-01\n{extra}---\n\n# {title}\n\n## Decision\n\nX.\n"),
+        )
+        .expect("write adr");
+    }
+
+    #[test]
+    fn duplicate_ids_fail_closed_naming_every_file() {
+        let (dir, cfg) = setup_sample_repo();
+        write_v2(dir.path(), "0001-alpha.md", "accepted", "");
+        write_v2(
+            dir.path(),
+            "0001-gamma.md",
+            "superseded",
+            "superseded_by: \"0002\"\n",
+        );
+        write_v2(dir.path(), "0002-beta.md", "accepted", "");
+        let err = resolve_context(dir.path(), &cfg, &ContextQuery::default())
+            .expect_err("ambiguous record set must not answer");
+        assert_eq!(err.exit_code(), 1);
+        let diag = err.to_diagnostic();
+        assert_eq!(diag.code, "ADR001");
+        assert!(diag.message.contains("0001-alpha.md"), "{}", diag.message);
+        assert!(diag.message.contains("0001-gamma.md"), "{}", diag.message);
+        assert!(!diag.message.contains("0002-beta.md"), "{}", diag.message);
+        assert!(diag.remediation_hint.unwrap().contains("by hand"));
+    }
+
+    #[test]
+    fn every_collision_group_is_reported_in_id_then_path_order() {
+        let (dir, cfg) = setup_sample_repo();
+        for name in [
+            "0003-z.md",
+            "0003-a.md",
+            "0001-y.md",
+            "0001-b.md",
+            "0001-m.md",
+        ] {
+            write_v2(dir.path(), name, "accepted", "");
+        }
+        let msg = resolve_context(dir.path(), &cfg, &ContextQuery::default())
+            .expect_err("ambiguous")
+            .to_diagnostic()
+            .message;
+        let order: Vec<usize> = [
+            "0001-b.md",
+            "0001-m.md",
+            "0001-y.md",
+            "0003-a.md",
+            "0003-z.md",
+        ]
+        .iter()
+        .map(|n| {
+            msg.find(n)
+                .unwrap_or_else(|| panic!("{n} missing from {msg}"))
+        })
+        .collect();
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "{msg}");
     }
 
     #[test]
