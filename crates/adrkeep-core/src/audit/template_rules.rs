@@ -7,7 +7,7 @@ use crate::config::ResolvedConfig;
 use crate::models::{AdrStatus, AuditFinding, AuditSeverity, FormatVersion};
 use crate::templates::resolve_archetype;
 
-use super::rules::{finding, is_record_grandfathered, ParsedAuditDoc};
+use super::rules::{advance_fence, finding, is_record_grandfathered, Fence, ParsedAuditDoc};
 
 /// One template decision: its numeric ID and the archetype it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,7 +24,7 @@ fn numeric(doc: &ParsedAuditDoc) -> Option<u32> {
     doc.record.numeric_id.as_deref()?.parse().ok()
 }
 
-/// Every accepted or superseded template decision, oldest first (history included).
+/// Every accepted, superseded or deprecated template decision, oldest first (history included).
 pub(crate) fn template_history(docs: &[ParsedAuditDoc]) -> Vec<TemplateEntry> {
     let mut out: Vec<TemplateEntry> = docs
         .iter()
@@ -32,7 +32,7 @@ pub(crate) fn template_history(docs: &[ParsedAuditDoc]) -> Vec<TemplateEntry> {
         .filter(|d| {
             matches!(
                 d.record.frontmatter.status,
-                AdrStatus::Accepted | AdrStatus::Superseded
+                AdrStatus::Accepted | AdrStatus::Superseded | AdrStatus::Deprecated
             )
         })
         .filter_map(|d| {
@@ -215,26 +215,12 @@ pub(crate) fn check_template_in_force(
 /// fenced code. A closing fence must repeat the opening character, and fence markers inside a
 /// comment do not count.
 fn has_text(markdown: &str) -> bool {
-    let mut fence: Option<char> = None;
+    let mut fence: Option<Fence> = None;
     let mut in_comment = false;
     for line in markdown.lines() {
         let trimmed = line.trim();
-        if !in_comment {
-            let marker = [('`', "```"), ('~', "~~~")]
-                .into_iter()
-                .find(|(_, m)| trimmed.starts_with(m))
-                .map(|(c, _)| c);
-            match (fence, marker) {
-                (Some(open), Some(c)) if open == c => {
-                    fence = None;
-                    continue;
-                }
-                (None, Some(c)) => {
-                    fence = Some(c);
-                    continue;
-                }
-                _ => {}
-            }
+        if !in_comment && advance_fence(&mut fence, trimmed) {
+            continue;
         }
         if fence.is_some() {
             continue;
@@ -335,6 +321,9 @@ mod tests {
         assert!(!has_text("```\ntext\n~~~\nmore\n```\n"));
         assert!(has_text("```\ncode\n```\nafter\n"));
         assert!(!has_text("<!--\n```\n-->\n"));
+        // A shorter marker never closes a longer fence.
+        assert!(!has_text("````\n```\nexample\n````\n"));
+        assert!(has_text("````\ncode\n````\nprose\n"));
     }
 
     #[test]
