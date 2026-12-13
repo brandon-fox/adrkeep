@@ -132,6 +132,7 @@ Explore [`CONTRIBUTING.md`](https://github.com/brandon-fox/adrkeep/blob/main/CON
 
 ## Documentation, Specifications & Governance
 
+* **Stability & Support (what semver covers, support window, verifying releases):** [`docs/reference/stability.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/reference/stability.md)
 * **Getting Started & User Guides:** [`docs/getting-started/index.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/getting-started/index.md) · [`docs/reference/cli.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/reference/cli.md) · [`docs/guides/auditing-and-ci.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/guides/auditing-and-ci.md)
 * **Living Behavioral Specifications (OpenSpec):** [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs)
 * **Draft 2020-12 Wire Schemas:** [schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas)
