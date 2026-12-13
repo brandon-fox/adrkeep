@@ -100,3 +100,10 @@ Feature: Decision lineage graph
     And the file "docs/adr/index.md" contains "0002: Old pool"
     And the file "docs/adr/index.md" contains "]:::superseded"
     And the file "docs/adr/index.md" contains "[0003 - New pool](0003-new-pool.md)"
+
+  @issue-99 @req:agent-context-mcp/context-reports-decision-lineage
+  Scenario: Context shows what an active decision replaced
+    When I invoke the "adrkeep" entrypoint with args "context --json"
+    Then the command exits with code 0
+    And JSON path "data.active_decisions.2.id" equals string "0003"
+    And the JSON array "data.active_decisions.2.supersedes" contains "0002"

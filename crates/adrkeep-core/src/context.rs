@@ -14,6 +14,7 @@ use serde::Serialize;
 use crate::config::ResolvedConfig;
 use crate::git::GitClient;
 use crate::lifecycle::{ensure_unique_ids, LifecycleError};
+use crate::lineage::{EdgeRelation, LineageGraph};
 use crate::models::{ActiveDecision, AdrRecord, AdrStatus, ContextBundle, DoNotFollowNotice};
 use crate::parser::{discover_adr_files, parse_adr_file};
 
@@ -454,9 +455,10 @@ fn collect_scoped_candidates(
             .cmp(&a.score)
             .then_with(|| format_adr_id(&a.record).cmp(&format_adr_id(&b.record)))
     });
+    let predecessors = predecessors_by_id(records);
     let active_decisions = ranked_active
         .into_iter()
-        .map(build_active_decision)
+        .map(|scoped| build_active_decision(scoped, &predecessors))
         .collect();
 
     let mut ranked_notices: Vec<(usize, DoNotFollowNotice)> = notices_by_id.into_values().collect();
@@ -582,10 +584,27 @@ fn follow_superseded_chain(
     }
 }
 
-fn build_active_decision(scoped: ScopedMatch) -> ActiveDecision {
+/// Maps each decision to the IDs it supersedes, merging `supersedes` and the predecessors'
+/// `superseded_by`, as the lineage graph does.
+fn predecessors_by_id(records: &[AdrRecord]) -> BTreeMap<String, Vec<String>> {
+    let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for e in LineageGraph::from_records(records).edges {
+        if e.relation == EdgeRelation::Supersedes {
+            map.entry(e.from).or_default().push(e.to);
+        }
+    }
+    map
+}
+
+fn build_active_decision(
+    scoped: ScopedMatch,
+    predecessors: &BTreeMap<String, Vec<String>>,
+) -> ActiveDecision {
     let rec = &scoped.record;
+    let id = format_adr_id(rec);
     ActiveDecision {
-        id: format_adr_id(rec),
+        supersedes: predecessors.get(&id).cloned().unwrap_or_default(),
+        id,
         title: rec.title.clone(),
         status: "accepted".to_string(),
         archetype: rec.frontmatter.archetype.clone(),
@@ -716,6 +735,7 @@ fn compact_active_decision(item: &ActiveDecision) -> ActiveDecision {
         review_after: item.review_after.clone(),
         decision_summary: truncate_chars(&item.decision_summary, 72),
         key_consequences: Vec::new(),
+        supersedes: item.supersedes.clone(),
     }
 }
 
@@ -972,6 +992,16 @@ mod tests {
         let dnf_ids: Vec<&str> = bundle.do_not_follow.iter().map(|n| n.id.as_str()).collect();
 
         assert!(active_ids.contains(&"0004"), "successor should surface");
+        let successor = bundle
+            .active_decisions
+            .iter()
+            .find(|d| d.id == "0004")
+            .expect("0004");
+        assert_eq!(
+            successor.supersedes,
+            ["0002"],
+            "lineage travels with the decision"
+        );
         assert!(!active_ids.contains(&"0002"));
         assert!(!active_ids.contains(&"0003"));
         assert!(!active_ids.contains(&"0005"));

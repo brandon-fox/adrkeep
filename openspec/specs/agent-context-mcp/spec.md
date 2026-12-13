@@ -43,6 +43,13 @@ With `--json`, every CLI command MUST emit a single JSON document conforming to 
 - **WHEN** `0001-alpha.md` and `0001-gamma.md` both exist and `adrkeep context --json` runs
 - **THEN** it exits `1` with diagnostic `ADR001` naming both files and `ok` is `false`
 
+### Requirement: Context reports decision lineage
+Each entry of `active_decisions` SHALL carry `supersedes`, the IDs it replaced (from either side of the supersession link), omitted when empty and kept when the entry is compacted for the token budget, so an agent sees what an active decision made obsolete.
+
+#### Scenario: Context shows what an active decision replaced
+- **WHEN** accepted `0002` supersedes `0001` and `adrkeep context --json` runs
+- **THEN** the `0002` entry of `data.active_decisions` has `supersedes` containing `0001`
+
 ### Requirement: Built-in offline stdio MCP server
 
 `adrkeep mcp` SHALL serve newline-delimited JSON-RPC 2.0 over stdio (`serverInfo.name = "adrkeep"`), supporting `initialize`, silent notifications, `ping`, 12 tools (`adr_capabilities`, `adr_get`, `adr_list`, `adr_list_templates`, `adr_propose`, `adr_accept`, `adr_reject`, `adr_deprecate`, `adr_supersede`, `adr_audit`, `adr_context_for_paths`, `adr_search`), 3 resources/templates, and 2 prompts.

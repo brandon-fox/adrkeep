@@ -77,6 +77,7 @@ erDiagram
         string review_after "optional"
         string decision_summary
         string[] key_consequences
+        string[] supersedes
     }
     DoNotFollowNotice {
         string id
