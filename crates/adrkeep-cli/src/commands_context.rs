@@ -3,6 +3,8 @@
 use std::process::ExitCode;
 
 use adrkeep_core::context::{resolve_context, ContextQuery};
+use adrkeep_core::lifecycle::LifecycleError;
+use adrkeep_core::lineage::{load_graph, normalize_id, LineageGraph};
 use adrkeep_core::models::{CliEnvelope, ContextBundle};
 use adrkeep_core::text::terminal_safe;
 
@@ -99,4 +101,40 @@ fn render_context_markdown(bundle: &ContextBundle) -> String {
         }
     }
     out
+}
+
+/// Executes `adrkeep graph [ID]`: the full lineage graph, or one decision's neighbourhood,
+/// as a JSON envelope (`graph.schema.json`) or Mermaid text.
+pub(crate) fn run_graph(ctx: CmdContext<'_>, focus: Option<&str>) -> ExitCode {
+    match build_graph(ctx, focus) {
+        Ok(graph) => {
+            if ctx.json_mode {
+                print_json_envelope(&CliEnvelope::success("graph", graph));
+            } else {
+                print!("{}", terminal_safe(&graph.to_mermaid()));
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => emit_diagnostics(
+            "graph",
+            err.exit_code(),
+            ctx.json_mode,
+            vec![err.to_diagnostic()],
+        ),
+    }
+}
+
+fn build_graph(ctx: CmdContext<'_>, focus: Option<&str>) -> Result<LineageGraph, LifecycleError> {
+    let graph = load_graph(ctx.repo_root, ctx.cfg)?;
+    let Some(raw) = focus else {
+        return Ok(graph);
+    };
+    let id = normalize_id(raw);
+    if graph.node(&id).is_none() {
+        return Err(LifecycleError::InvalidInput {
+            message: format!("No ADR with ID '{id}'."),
+            hint: "Run `adrkeep list` for the IDs in this repository.".to_string(),
+        });
+    }
+    Ok(graph.neighbourhood(&id))
 }
