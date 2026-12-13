@@ -4,10 +4,12 @@
 //! `Superseded`, `Deprecated`, `Rejected`)—fixing upstream `pyadr` issues with
 //! `proposed` drafts—and optionally embeds a Mermaid supersession lineage graph.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
+use crate::lineage::LineageGraph;
 use crate::models::{AdrRecord, AdrStatus};
 use crate::parser::{discover_adr_files, parse_adr_file};
 
@@ -23,28 +25,76 @@ fn index_group_sections() -> &'static [(AdrStatus, &'static str, bool)] {
     ]
 }
 
-fn sanitize_mermaid_label(title: &str) -> String {
-    title.replace('"', "'").replace('\n', " ")
+/// Largest diagram the index embeds. Mermaid refuses text over `maxTextSize` (default 50,000)
+/// and, in releases still bundled by many renderers, more than 500 edges.
+pub const MERMAID_MAX_EDGES: usize = 500;
+/// See [`MERMAID_MAX_EDGES`].
+pub const MERMAID_MAX_CHARS: usize = 50_000;
+/// Left in `index.md` when the graph is omitted, so a later refresh keeps the `--mermaid` opt-in.
+const MERMAID_OMITTED_MARKER: &str = "<!-- adrkeep:mermaid-omitted -->";
+
+/// Counts only the edges Mermaid draws: links to an ID with no record are left out of the
+/// diagram, so they must not push a small graph over the limit.
+fn drawn_edges(graph: &LineageGraph) -> usize {
+    let known: BTreeSet<&str> = graph.nodes.iter().map(|n| n.id.as_str()).collect();
+    graph
+        .edges
+        .iter()
+        .filter(|e| known.contains(e.from.as_str()) && known.contains(e.to.as_str()))
+        .count()
 }
 
-fn append_mermaid_graph(out: &mut String, sorted: &[&AdrRecord]) {
-    out.push_str("```mermaid\nflowchart LR\n");
-    for rec in sorted {
-        let id = rec.numeric_id.as_deref().unwrap_or(&rec.slug);
-        let node = format!("ADR_{}", id.replace('-', "_"));
-        let label = sanitize_mermaid_label(&rec.title);
-        let _ = writeln!(out, "  {node}[\"{id}: {label}\"]");
+fn within_limits(graph: &LineageGraph, text: String) -> Option<String> {
+    (drawn_edges(graph) <= MERMAID_MAX_EDGES && text.len() <= MERMAID_MAX_CHARS).then_some(text)
+}
+
+/// Picks the widest graph that renders, in order: everything; decisions with a link; the same
+/// labelled by ID only; links from active (accepted or proposed) decisions, labelled by ID.
+/// `None` when even that is too large.
+fn scoped_mermaid(records: &[AdrRecord]) -> Option<(String, Option<&'static str>)> {
+    const LINKED: &str = "Graph limited to decisions with a supersedes or relates to link.";
+    const ACTIVE: &str = "Graph limited to links from accepted and proposed decisions.";
+    let full = LineageGraph::from_records(records);
+    if let Some(text) = within_limits(&full, full.to_mermaid()) {
+        return Some((text, None));
     }
-    for rec in sorted {
-        let Some(ref succ_id) = rec.numeric_id else {
-            continue;
-        };
-        let succ_node = format!("ADR_{succ_id}");
-        for old_id in &rec.frontmatter.supersedes {
-            let _ = writeln!(out, "  {succ_node} -->|supersedes| ADR_{old_id}");
+    let linked = full.restrict(|_| true);
+    if let Some(text) = within_limits(&linked, linked.to_mermaid()) {
+        return Some((text, Some(LINKED)));
+    }
+    if let Some(text) = within_limits(&linked, linked.to_mermaid_ids_only()) {
+        return Some((text, Some(LINKED)));
+    }
+    let active_ids: BTreeSet<&str> = full
+        .nodes
+        .iter()
+        .filter(|n| matches!(n.status, AdrStatus::Accepted | AdrStatus::Proposed))
+        .map(|n| n.id.as_str())
+        .collect();
+    let active = full.restrict(|e| active_ids.contains(e.from.as_str()));
+    within_limits(&active, active.to_mermaid_ids_only()).map(|text| (text, Some(ACTIVE)))
+}
+
+fn append_mermaid_graph(out: &mut String, records: &[AdrRecord]) {
+    match scoped_mermaid(records) {
+        Some((text, note)) => {
+            out.push_str("```mermaid\n");
+            out.push_str(&text);
+            out.push_str("```\n\n");
+            if let Some(note) = note {
+                let _ = writeln!(
+                    out,
+                    "_{note} Run `adrkeep graph <ID>` for one decision or `adrkeep graph --json` for the full graph._\n"
+                );
+            }
+        }
+        None => {
+            let _ = writeln!(
+                out,
+                "{MERMAID_OMITTED_MARKER}\n_Lineage graph omitted: it is larger than Mermaid renderers draw. Run `adrkeep graph <ID>` for one decision or `adrkeep graph --json` for the full graph._\n"
+            );
         }
     }
-    out.push_str("```\n\n");
 }
 
 fn format_record_bullet(rec: &AdrRecord) -> String {
@@ -85,7 +135,7 @@ pub fn render_index_markdown(records: &[AdrRecord], include_mermaid: bool) -> St
 
     let mut out = String::from("# Architecture Decision Records\n\n");
     if include_mermaid && !sorted.is_empty() {
-        append_mermaid_graph(&mut out, &sorted);
+        append_mermaid_graph(&mut out, records);
     }
 
     for &(status, heading, always_emit) in index_group_sections() {
@@ -144,7 +194,7 @@ pub fn refresh_existing_index_if_present(
         return Ok(None);
     }
     let include_mermaid = fs::read_to_string(&index_path)
-        .map(|s| s.contains("```mermaid"))
+        .map(|s| s.contains("```mermaid") || s.contains(MERMAID_OMITTED_MARKER))
         .unwrap_or(false);
     let rel = write_index_file(repo_root, records_dir, include_mermaid)?;
     Ok(Some(rel))
@@ -216,6 +266,91 @@ mod tests {
         assert!(md.contains("## Proposed Records"));
         assert!(md.contains("## Superseded Records"));
         assert!(md.contains("[0001 - Old Retry]"));
+    }
+
+    fn numbered(n: usize, status: AdrStatus) -> AdrRecord {
+        let id = format!("{n:04}");
+        let mut r = make_rec(
+            Some(&id),
+            status,
+            &format!("Decision number {n} with a long descriptive title"),
+            None,
+        );
+        r.frontmatter.supersedes.clear();
+        r
+    }
+
+    fn supersede(records: &mut [AdrRecord], new: usize, old: usize) {
+        records[new]
+            .frontmatter
+            .supersedes
+            .push(format!("{old:04}"));
+    }
+
+    #[test]
+    fn dangling_links_do_not_count_toward_the_edge_limit() {
+        let mut recs: Vec<AdrRecord> = (0..3).map(|n| numbered(n, AdrStatus::Accepted)).collect();
+        recs[2].frontmatter.relates_to = (100..700).map(|n| format!("{n:04}")).collect();
+        let md = render_index_markdown(&recs, true);
+        assert!(md.contains("```mermaid"), "{md}");
+        assert!(
+            !md.contains("_Graph limited"),
+            "small graph is drawn in full"
+        );
+    }
+
+    #[test]
+    fn large_graph_keeps_only_linked_decisions() {
+        let mut recs: Vec<AdrRecord> = (0..900).map(|n| numbered(n, AdrStatus::Accepted)).collect();
+        recs[1].frontmatter.status = AdrStatus::Superseded;
+        supersede(&mut recs, 2, 1);
+        let md = render_index_markdown(&recs, true);
+        assert!(md.contains("ADR_0002 -->|supersedes| ADR_0001"));
+        assert!(!md.contains("ADR_0500["), "isolated nodes dropped");
+        assert!(md.contains("_Graph limited to decisions with a supersedes or relates to link."));
+    }
+
+    #[test]
+    fn larger_graph_keeps_links_from_active_decisions() {
+        let mut recs: Vec<AdrRecord> = (0..1300)
+            .map(|n| numbered(n, AdrStatus::Superseded))
+            .collect();
+        for n in 0..600 {
+            supersede(&mut recs, 2 * n + 1, 2 * n);
+        }
+        recs[1201].frontmatter.status = AdrStatus::Accepted;
+        supersede(&mut recs, 1201, 1200);
+        let md = render_index_markdown(&recs, true);
+        assert!(md.contains("ADR_1201 -->|supersedes| ADR_1200"));
+        assert!(!md.contains("ADR_0001 -->"));
+        assert!(md.contains("_Graph limited to links from accepted and proposed decisions."));
+    }
+
+    #[test]
+    fn oversized_graph_is_omitted_and_refresh_keeps_the_opt_in() {
+        let mut recs: Vec<AdrRecord> = (0..1300)
+            .map(|n| numbered(n, AdrStatus::Accepted))
+            .collect();
+        for n in 0..600 {
+            supersede(&mut recs, 2 * n + 1, 2 * n);
+        }
+        let md = render_index_markdown(&recs, true);
+        assert!(!md.contains("```mermaid"));
+        assert!(md.contains(MERMAID_OMITTED_MARKER));
+        assert!(md.contains("adrkeep graph --json"));
+
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let records_dir = dir.path().join("docs/adr");
+        std::fs::create_dir_all(&records_dir).expect("mkdir");
+        std::fs::write(records_dir.join("index.md"), &md).expect("seed index");
+        std::fs::write(
+            records_dir.join("0001-a.md"),
+            "---\nstatus: accepted\ndate: 2026-01-01\n---\n\n# A\n",
+        )
+        .expect("write adr");
+        refresh_existing_index_if_present(dir.path(), &records_dir).expect("refresh");
+        let refreshed = std::fs::read_to_string(records_dir.join("index.md")).expect("read");
+        assert!(refreshed.contains("```mermaid"), "{refreshed}");
     }
 
     #[test]

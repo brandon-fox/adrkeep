@@ -194,22 +194,66 @@ impl LineageGraph {
         }
     }
 
+    /// Keeps only the drawable edges (both ends are records) that `keep` accepts, and the
+    /// nodes they touch.
+    pub fn restrict(&self, keep: impl Fn(&GraphEdge) -> bool) -> Self {
+        let known: BTreeMap<&str, AdrStatus> = self
+            .nodes
+            .iter()
+            .map(|n| (n.id.as_str(), n.status))
+            .collect();
+        let edges: Vec<GraphEdge> = self
+            .edges
+            .iter()
+            .filter(|e| known.contains_key(e.from.as_str()) && known.contains_key(e.to.as_str()))
+            .filter(|e| keep(e))
+            .cloned()
+            .collect();
+        let touched: BTreeSet<&str> = edges
+            .iter()
+            .flat_map(|e| [e.from.as_str(), e.to.as_str()])
+            .collect();
+        Self {
+            nodes: self
+                .nodes
+                .iter()
+                .filter(|n| touched.contains(n.id.as_str()))
+                .cloned()
+                .collect(),
+            edges,
+        }
+    }
+
     /// Renders a Mermaid flowchart: nodes styled by status, `supersedes` solid, `relates_to`
     /// dashed. Links to files are left out: GitHub blocks Mermaid `click` lines.
     pub fn to_mermaid(&self) -> String {
+        self.render_mermaid(true)
+    }
+
+    /// Like [`Self::to_mermaid`], but labels nodes with their ID only, which roughly halves the
+    /// text of a large graph. Used by the index, whose list below the graph carries the titles.
+    pub fn to_mermaid_ids_only(&self) -> String {
+        self.render_mermaid(false)
+    }
+
+    fn render_mermaid(&self, titles: bool) -> String {
         let mut out = String::from("flowchart LR\n");
         let known: BTreeSet<&str> = self.nodes.iter().map(|n| n.id.as_str()).collect();
         let mut used = BTreeMap::new();
         for n in &self.nodes {
             let class = n.status.as_str();
             used.insert(class, ());
-            let _ = writeln!(
-                out,
-                "  {}[\"{}: {}\"]:::{class}",
-                mermaid_node(&n.id),
-                n.id,
-                sanitize_label(&n.title)
-            );
+            let node = mermaid_node(&n.id);
+            let _ = if titles {
+                writeln!(
+                    out,
+                    "  {node}[\"{}: {}\"]:::{class}",
+                    n.id,
+                    sanitize_label(&n.title)
+                )
+            } else {
+                writeln!(out, "  {node}[\"{}\"]:::{class}", n.id)
+            };
         }
         for e in &self.edges {
             if !known.contains(e.from.as_str()) || !known.contains(e.to.as_str()) {
@@ -434,6 +478,18 @@ mod tests {
         assert!(md.contains("classDef superseded"));
         assert!(!md.contains("classDef rejected"));
         assert!(!md.contains("click "));
+    }
+
+    #[test]
+    fn ids_only_labels_drop_titles_and_restrict_keeps_touched_nodes() {
+        let g = sample();
+        let md = g.to_mermaid_ids_only();
+        assert!(md.contains("ADR_0003[\"0003\"]:::accepted"));
+        assert!(!md.contains("Title"));
+        let linked = g.restrict(|e| e.relation == EdgeRelation::RelatesTo);
+        let ids: Vec<&str> = linked.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, ["0002", "0003"], "dangling 0009 edge dropped");
+        assert_eq!(linked.edges.len(), 1);
     }
 
     #[test]
