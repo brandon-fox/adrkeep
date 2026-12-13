@@ -58,6 +58,8 @@ pub mod dates;
 pub mod git;
 /// ADR lifecycle state machine, supersession DAG validator, and `index.md` renderer.
 pub mod lifecycle;
+/// Decision lineage graph: nodes, supersedes / relates_to edges, Mermaid (experimental).
+pub mod lineage;
 /// Shared serializable domain types, CLI JSON envelopes, and built-in rule/command catalogs.
 pub mod models;
 /// Dual Format v1 (`MADR 2.1.2`) / Format v2 (`YAML` frontmatter) parser and atomic writer.

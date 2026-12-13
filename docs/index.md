@@ -76,6 +76,6 @@ The audit fails on purpose: `propose` writes placeholder prose, and an accepted 
 
     <!-- BEGIN GENERATED: tiers (crates/adrkeep-cli/tests/tier_lists.rs; regenerate with UPDATE_DOCS=1) -->
     * **Supported (v0.1 contract):** `config`, `inspect`, `list`, `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `audit`/`check-adr-repo`, `pre-merge-checks`, `commit`, `helper`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, the `--json` envelope, and the pre-commit hooks.
-    * **Experimental (outside semver):** `capabilities`, `schema`, `templates`, `mcp`, `release`, `context`, and `init --agents`.
+    * **Experimental (outside semver):** `capabilities`, `schema`, `templates`, `mcp`, `graph`, `release`, `context`, and `init --agents`.
     * **Deferred (present in the code, not supported):** `migrate`, SARIF output, fleet aggregation, the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`), and org template packs.
     <!-- END GENERATED: tiers -->

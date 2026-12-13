@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adrkeep:schema:v1:graph",
+  "title": "DecisionLineageGraph",
+  "description": "Payload of `adrkeep graph --json` (experimental). Nodes are records; edges are declared links. An edge's `to` may name an ID with no record, which `adrkeep audit` reports.",
+  "type": "object",
+  "required": ["nodes", "edges"],
+  "additionalProperties": false,
+  "properties": {
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "status", "date", "path"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "description": "Four-digit ID, or the slug of an unnumbered draft." },
+          "title": { "type": "string" },
+          "status": { "type": "string", "enum": ["proposed", "accepted", "rejected", "deprecated", "superseded"] },
+          "date": { "type": "string" },
+          "path": { "type": "string" }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "relation"],
+        "additionalProperties": false,
+        "properties": {
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "relation": {
+            "type": "string",
+            "enum": ["supersedes", "relates_to"],
+            "description": "`supersedes`: from replaces to. `relates_to`: from declares to as related."
+          }
+        }
+      }
+    }
+  }
+}

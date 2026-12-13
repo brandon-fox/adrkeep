@@ -198,7 +198,6 @@ pub enum LinkRelation {
     Supersedes,
     SupersededBy,
     RelatesTo,
-    Amends,
 }
 
 /// Individual cross-ADR relationship entry with its source line number.
@@ -548,6 +547,11 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
         "Regenerate index.md across all statuses with optional Mermaid lineage",
     ),
     (
+        "graph",
+        "M6",
+        "Emit the decision lineage graph as Mermaid or nodes and edges (experimental)",
+    ),
+    (
         "sync",
         "M2",
         "Synchronize ADR filenames with their # Title heading slug",
@@ -680,7 +684,7 @@ const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
 /// ADR-0008 tier of a command. Commands not named here are supported.
 fn command_tier(name: &str) -> SupportTier {
     match name {
-        "capabilities" | "schema" | "mcp" | "templates" | "context" | "release" => {
+        "capabilities" | "schema" | "mcp" | "templates" | "context" | "release" | "graph" => {
             SupportTier::Experimental
         }
         "migrate" => SupportTier::Deferred,
