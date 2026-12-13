@@ -1,8 +1,6 @@
 """#107: CHANGELOG commit links are checked against git history, not over HTTP."""
 
-import contextlib
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -13,14 +11,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import check_changelog_commits as ccc
 
 SHA = "a512ee536b162ce05fe322ea8f1f66b310cfacaf"
-
-
-@contextlib.contextmanager
-def tempfile_changelog(text):
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "CHANGELOG.md"
-        path.write_text(text, encoding="utf-8")
-        yield str(path)
 
 
 class Extraction(unittest.TestCase):
@@ -41,12 +31,15 @@ class Verification(unittest.TestCase):
         made_up = "f" * 40
         self.assertEqual(ccc.missing_commits([SHA, "a512ee5", made_up, "fffffff"], self.known), [made_up, "fffffff"])
 
-    def test_main_exit_codes(self):
-        with tempfile_changelog(f"* x (https://github.com/brandon-fox/adrkeep/commit/{'f' * 40})\n") as path:
-            self.assertEqual(ccc.main([path], stdin=list(self.known)), 1)
-            self.assertEqual(ccc.main([path], stdin=[]), 2)
-        with tempfile_changelog(f"* x (https://github.com/brandon-fox/adrkeep/commit/{SHA})\n") as path:
-            self.assertEqual(ccc.main([path], stdin=list(self.known)), 0)
+    def test_exit_codes(self):
+        missing = f"* x (https://github.com/brandon-fox/adrkeep/commit/{'f' * 40})\n"
+        present = f"* x (https://github.com/brandon-fox/adrkeep/commit/{SHA})\n"
+        self.assertEqual(ccc.check(missing, list(self.known)), 1)
+        self.assertEqual(ccc.check(missing, []), 2)
+        self.assertEqual(ccc.check(present, list(self.known)), 0)
+
+    def test_reads_the_repository_changelog(self):
+        self.assertEqual(ccc.CHANGELOG, ROOT / "CHANGELOG.md")
 
 
 class LinksWorkflow(unittest.TestCase):
@@ -60,7 +53,7 @@ class LinksWorkflow(unittest.TestCase):
     def test_commit_links_are_checked_offline_not_by_lychee(self):
         runs = [s.get("run", "") for s in self.steps]
         self.assertTrue(
-            any("git rev-list --all | python3 scripts/check_changelog_commits.py CHANGELOG.md" in r for r in runs)
+            any("git rev-list --all | python3 scripts/check_changelog_commits.py" in r for r in runs)
         )
         lychee = next(r for r in runs if r.startswith("lychee"))
         self.assertIn("--exclude '^https://github\\.com/brandon-fox/adrkeep/commit/'", lychee)
