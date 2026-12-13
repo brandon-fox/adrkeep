@@ -116,9 +116,14 @@ decides: template
 template: {{ template }}
 {% if owners %}owners:
 {% for o in owners %}  - {{ o | tojson }}
+{% endfor %}{% endif %}{% if deciders %}deciders:
+{% for d in deciders %}  - {{ d | tojson }}
 {% endfor %}{% endif %}{% if tags %}tags:
 {% for t in tags %}  - {{ t | tojson }}
-{% endfor %}{% endif %}---
+{% endfor %}{% endif %}{% if affects %}affects:
+{% for a in affects %}  - {{ a | tojson }}
+{% endfor %}{% endif %}{% if review_after %}review_after: {{ review_after }}
+{% endif %}---
 
 # {{ title }}
 
