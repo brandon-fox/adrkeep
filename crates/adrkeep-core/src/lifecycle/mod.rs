@@ -10,6 +10,7 @@
 pub mod baseline_audit;
 pub mod dag;
 pub mod index;
+pub mod lock;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -26,7 +27,8 @@ use crate::models::{
 };
 use crate::parser::lines::parse_filename_identity;
 use crate::parser::writer::{
-    apply_patch, atomic_write_str, migrate_v1_to_v2, stage_temp_file, MutationPatch,
+    apply_patch, atomic_create_str_like, atomic_write_str, migrate_v1_to_v2, stage_temp_file,
+    stage_temp_file_like, MutationPatch,
 };
 use crate::parser::{discover_adr_files, parse_adr_file, resolve_adr_target, ParseError};
 use crate::slug::slugify;
@@ -228,6 +230,39 @@ pub(crate) fn atomic_write_rel(
     atomic_write_str(path, content).map_err(|source| LifecycleError::Io {
         path: path.display().to_string(),
         source,
+    })?;
+    Ok(rel_path(repo_root, path))
+}
+
+/// Takes the ID-allocation lock when `records_dir` exists; a missing directory fails later
+/// with the caller's own, clearer error.
+fn lock_records(records_dir: &Path) -> Result<Option<lock::RecordsLock>, LifecycleError> {
+    if records_dir.is_dir() {
+        lock::RecordsLock::acquire(records_dir).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+/// Creates `path` (which must not exist) with `like`'s permissions, never overwriting a file
+/// that appeared after the caller's existence check.
+fn create_new_rel(
+    repo_root: &Path,
+    path: &Path,
+    like: Option<&Path>,
+    content: &str,
+) -> Result<String, LifecycleError> {
+    atomic_create_str_like(path, like, content).map_err(|source| {
+        if source.kind() == std::io::ErrorKind::AlreadyExists {
+            LifecycleError::AlreadyExists {
+                path: rel_path(repo_root, path),
+            }
+        } else {
+            LifecycleError::Io {
+                path: path.display().to_string(),
+                source,
+            }
+        }
     })?;
     Ok(rel_path(repo_root, path))
 }
@@ -587,6 +622,8 @@ pub fn propose_adr(
         source,
     })?;
 
+    let _lock = lock_records(&records_dir)?;
+
     let format = infer_repo_format(repo_root, &records_dir, cfg, format_override);
     let archetype_name = match draft
         .archetype
@@ -630,7 +667,7 @@ pub fn propose_adr(
         &today_iso(),
         draft,
     )?;
-    let mut affected = vec![atomic_write_rel(repo_root, &target, &content)?];
+    let mut affected = vec![create_new_rel(repo_root, &target, None, &content)?];
     let primary = parse_adr_file(repo_root, &target)?;
 
     let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
@@ -709,6 +746,7 @@ pub fn transition_proposed(
     }
 
     let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
     let src_path = match target {
         Some(q) if is_draft_placeholder(q) => {
             resolve_sole_path(repo_root, &records_dir, |rec| rec.is_draft_xxxx)?
@@ -779,7 +817,12 @@ pub fn transition_proposed(
     let updated = apply_patch(&raw, rec.format_version, &patch)?;
     // Write the numbered destination first, then unlink `XXXX-<slug>.md` so a crash
     // or disk error never leaves both files missing.
-    let mut affected = vec![atomic_write_rel(repo_root, &dest_path, &updated)?];
+    let written = if dest_path == src_path {
+        atomic_write_rel(repo_root, &dest_path, &updated)?
+    } else {
+        create_new_rel(repo_root, &dest_path, Some(&src_path), &updated)?
+    };
+    let mut affected = vec![written];
     let mut removed = Vec::new();
     if dest_path != src_path {
         fs::remove_file(&src_path).map_err(|source| LifecycleError::Io {
@@ -941,6 +984,7 @@ pub fn deprecate_adr(
     reason: Option<&str>,
 ) -> Result<LifecycleReport, LifecycleError> {
     let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
     let path = resolve_adr_target(repo_root, &records_dir, target)?;
     let rec = parse_adr_file(repo_root, &path)?;
 
@@ -999,6 +1043,7 @@ pub fn supersede_adr(
     auto_accept_new: bool,
 ) -> Result<LifecycleReport, LifecycleError> {
     let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
     let old_path = resolve_adr_target(repo_root, &records_dir, old_target)?;
     let new_path = resolve_adr_target(repo_root, &records_dir, new_target)?;
     if old_path == new_path {
@@ -1083,9 +1128,11 @@ pub fn supersede_adr(
             source,
         })?;
     let new_tmp =
-        stage_temp_file(&new_dest_path, &new_updated).map_err(|source| LifecycleError::Io {
-            path: new_dest_path.display().to_string(),
-            source,
+        stage_temp_file_like(&new_dest_path, Some(&new_path), &new_updated).map_err(|source| {
+            LifecycleError::Io {
+                path: new_dest_path.display().to_string(),
+                source,
+            }
         })?;
 
     old_tmp
@@ -1193,6 +1240,7 @@ pub fn sync_filenames_for(
     target: Option<&str>,
 ) -> Result<LifecycleReport, LifecycleError> {
     let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
     let target_canon = match target {
         Some(q) => Some(resolve_adr_target(repo_root, &records_dir, q)?),
         None => None,
@@ -1274,8 +1322,24 @@ pub fn sync_filenames_for(
         .iter()
         .map(|(src, dest)| Ok((src, dest, read_str(src)?)))
         .collect::<Result<Vec<_>, LifecycleError>>()?;
-    for (_, dest, content) in &staged {
-        affected.push(atomic_write_rel(repo_root, dest, content)?);
+    // Stage every output (read-only and permission checks included) before
+    // persisting any, so a failure part-way leaves every source file unchanged.
+    let mut temps = Vec::with_capacity(staged.len());
+    for (src, dest, content) in &staged {
+        let tmp = stage_temp_file_like(dest, Some(src), content).map_err(|source| {
+            LifecycleError::Io {
+                path: dest.display().to_string(),
+                source,
+            }
+        })?;
+        temps.push((tmp, *dest));
+    }
+    for (tmp, dest) in temps {
+        tmp.persist(dest).map_err(|err| LifecycleError::Io {
+            path: dest.display().to_string(),
+            source: err.error,
+        })?;
+        affected.push(rel_path(repo_root, dest));
     }
     // Compare canonical paths: sources may come back resolved through a symlink
     // (e.g. macOS /var -> /private/var) while destinations are built unresolved.
@@ -1433,6 +1497,24 @@ mod tests {
         let b = fs::read_to_string(dir.path().join("docs/adr/XXXX-b.md")).expect("b");
         assert!(a.contains("# A") && a.contains("body-of-b"), "{a}");
         assert!(b.contains("# B") && b.contains("body-of-a"), "{b}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sync_failure_part_way_leaves_every_file_unchanged() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        write_draft(dir.path(), "XXXX-a.md", "Q", "body-of-a");
+        write_draft(dir.path(), "XXXX-b.md", "C", "body-of-b");
+        write_draft(dir.path(), "XXXX-c.md", "B", "body-of-c");
+        let adr = dir.path().join("docs/adr");
+        fs::set_permissions(adr.join("XXXX-c.md"), fs::Permissions::from_mode(0o444))
+            .expect("chmod");
+        sync_filenames(dir.path(), &cfg).expect_err("read-only swap partner");
+        assert!(!adr.join("XXXX-q.md").exists(), "nothing may be persisted");
+        let b = fs::read_to_string(adr.join("XXXX-b.md")).expect("b");
+        assert!(b.contains("body-of-b"), "{b}");
     }
 
     // macOS temp dirs live behind a symlink (/var -> /private/var); a swap must
@@ -1923,5 +2005,48 @@ mod tests {
             .unwrap_or("")
             .contains("Dry run: 1 record(s) would be migrated"));
         assert_eq!(std::fs::read_to_string(&path).expect("read"), legacy);
+    }
+
+    // Issue #76: parallel accepts must never hand out the same number.
+    #[test]
+    fn concurrent_accepts_assign_unique_ids() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        for i in 0..12 {
+            propose_adr(
+                dir.path(),
+                &cfg,
+                &format!("Parallel {i}"),
+                &DraftInput::default(),
+                None,
+            )
+            .expect("propose");
+        }
+        std::thread::scope(|scope| {
+            for i in 0..12 {
+                let (root, cfg) = (dir.path(), &cfg);
+                scope.spawn(move || {
+                    transition_proposed(
+                        root,
+                        cfg,
+                        Some(&format!("XXXX-parallel-{i}")),
+                        AdrStatus::Accepted,
+                    )
+                    .expect("accept");
+                });
+            }
+        });
+        let ids: Vec<String> = discover_adr_files(&dir.path().join("docs/adr"))
+            .expect("discover")
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy()[..4].to_string())
+            .collect();
+        let unique: BTreeSet<&String> = ids.iter().collect();
+        assert_eq!(unique.len(), ids.len(), "{ids:?}");
+        assert!(!dir
+            .path()
+            .join("docs/adr")
+            .join(lock::LOCK_FILE_NAME)
+            .exists());
     }
 }
