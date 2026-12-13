@@ -193,10 +193,11 @@ fn build_links(fm: &AdrFrontmatter, yaml_slice: &str, yaml_start_line: usize) ->
     }
     if let Some(ref target) = fm.superseded_by {
         // A link inferred from `status: superseded by NNNN` points at the status line.
-        let key = if yaml_slice
-            .lines()
-            .any(|l| l.trim_start().starts_with("superseded_by:"))
-        {
+        let key = if yaml_slice.lines().any(|l| {
+            l.trim_start()
+                .strip_prefix("superseded_by:")
+                .is_some_and(|v| !matches!(v.trim(), "" | "~" | "null" | "Null" | "NULL"))
+        }) {
             "superseded_by"
         } else {
             "status"
@@ -285,11 +286,53 @@ pub(crate) fn deserialize_frontmatter(
     if let serde_yaml::Value::Mapping(ref mut mapping) = value {
         normalize_status(mapping, split, file_path)?;
     }
+    // Deserialize from text whenever possible: errors keep the field's own line, and scalars
+    // convert the way the text deserializer converts them.
     if value == original {
-        // Nothing to rewrite: deserialize from the text so errors keep the field's own line.
         return serde_yaml::from_str(split.yaml_slice).map_err(yaml_error);
     }
+    if let (serde_yaml::Value::Mapping(old), serde_yaml::Value::Mapping(new)) = (&original, &value)
+    {
+        if let Some(text) = rewrite_normalized(split.yaml_slice, old, new) {
+            return serde_yaml::from_str(&text).map_err(yaml_error);
+        }
+    }
     serde_yaml::from_value(value).map_err(yaml_error)
+}
+
+/// Writes the normalized lifecycle keys back into the YAML text, one line each, leaving every
+/// other line where it was. Returns `None` when a key's value spans several lines.
+fn rewrite_normalized(
+    yaml: &str,
+    old: &serde_yaml::Mapping,
+    new: &serde_yaml::Mapping,
+) -> Option<String> {
+    let mut lines: Vec<String> = yaml.lines().map(str::to_string).collect();
+    for key in ["status", "superseded_by", "deprecation_reason"] {
+        let Some(value) = new.get(key).filter(|v| old.get(key) != Some(*v)) else {
+            continue;
+        };
+        let rendered = serde_yaml::to_string(value).ok()?;
+        let rendered = rendered.trim_end();
+        if rendered.contains('\n') {
+            return None;
+        }
+        let entry = format!("{key}: {rendered}");
+        let prefix = format!("{key}:");
+        match lines.iter().position(|l| l.starts_with(&prefix)) {
+            Some(i) => {
+                let continued = lines
+                    .get(i + 1)
+                    .is_some_and(|next| next.starts_with([' ', '\t', '-']));
+                if continued {
+                    return None;
+                }
+                lines[i] = entry;
+            }
+            None => lines.push(entry),
+        }
+    }
+    Some(lines.join("\n") + "\n")
 }
 
 fn finish_v2_record(
@@ -376,6 +419,30 @@ mod tests {
         assert!(started.elapsed() < std::time::Duration::from_secs(1));
         let ok = "---\nstatus: accepted\ndate: 2020-01-01\nextra: [[a, b], {k: v}]\n---\n\n# Ok\n";
         parse_v2_record(ok, "docs/adr/0004-ok.md").expect("shallow nesting is fine");
+    }
+
+    #[test]
+    fn normalized_status_keeps_field_lines_and_scalar_handling() {
+        let bad = "---\nstatus: Accepted\ndate: 2026-12-11\nsupersedes: 7\n---\n\n# Bad\n";
+        let err = parse_v2_record(bad, "docs/adr/0002-bad.md").expect_err("bad supersedes");
+        let ParseError::Adr003 { line_start, .. } = err else {
+            panic!("expected ADR003, got {err}");
+        };
+        assert_eq!(line_start, 4, "{err}");
+        let lower = "---\nstatus: accepted\ndate: 2026-12-11\ntags: [123]\n---\n\n# T\n";
+        let upper = lower.replace("accepted", "Accepted");
+        let a = parse_v2_record(lower, "docs/adr/0002-t.md").map(|r| r.frontmatter.tags);
+        let b = parse_v2_record(&upper, "docs/adr/0002-t.md").map(|r| r.frontmatter.tags);
+        assert_eq!(a.ok(), b.ok());
+    }
+
+    #[test]
+    fn null_superseded_by_key_does_not_claim_the_inferred_link() {
+        let doc =
+            "---\nstatus: superseded by 0003\nsuperseded_by: null\ndate: 2026-12-11\n---\n\n# T\n";
+        let rec = parse_v2_record(doc, "docs/adr/0002-t.md").expect("valid");
+        assert_eq!(rec.frontmatter.superseded_by.as_deref(), Some("0003"));
+        assert_eq!(rec.links[0].line_number, 2);
     }
 
     #[test]

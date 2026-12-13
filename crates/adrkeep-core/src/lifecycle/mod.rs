@@ -254,6 +254,8 @@ pub struct DraftInput {
     pub context: Option<String>,
     pub decision: Option<String>,
     pub consequences: Option<String>,
+    pub options: Vec<String>,
+    pub drivers: Vec<String>,
     pub owners: Vec<String>,
     pub deciders: Vec<String>,
     pub tags: Vec<String>,
@@ -492,6 +494,12 @@ fn render_adr_via_template(
         consequences: draft.consequences.clone().unwrap_or_else(|| {
             "List positive, negative, and operational consequences.".to_string()
         }),
+        options: if draft.options.is_empty() {
+            vec![title.to_string()]
+        } else {
+            draft.options.clone()
+        },
+        drivers: draft.drivers.clone(),
     };
     Ok(render_archetype(&resolved, &ctx)?)
 }

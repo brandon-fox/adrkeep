@@ -8,48 +8,17 @@
 //! UPDATE_DOCS=1 cargo test -p adrkeep-cli --test cli_reference
 //! ```
 
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
-const BIN: &str = env!("CARGO_BIN_EXE_adrkeep");
-
-fn help(path: &[&str]) -> String {
-    let out = Command::new(BIN)
-        .args(path)
-        .arg("--help")
-        .env_remove("ADRKEEP_INVOKED_AS")
-        .output()
-        .expect("run adrkeep --help");
-    assert!(
-        out.status.success(),
-        "`adrkeep {} --help` failed",
-        path.join(" ")
-    );
-    String::from_utf8(out.stdout)
-        .expect("utf-8 help")
-        .replace("\r\n", "\n")
-        // Windows argv[0] carries the extension; the page documents the command name.
-        .replace("adrkeep.exe", "adrkeep")
-        // Clap pads blank lines inside option blocks; strip so whitespace hooks leave the page alone.
-        .lines()
-        .map(str::trim_end)
-        .collect::<Vec<_>>()
-        .join("\n")
-        .trim_end()
-        .to_owned()
-}
+use common::{command_lines, help};
 
 /// Subcommand names listed under clap's `Commands:` heading, minus `help`.
 fn subcommands(help_text: &str) -> Vec<String> {
-    help_text
-        .lines()
-        .skip_while(|l| l.trim_end() != "Commands:")
-        .skip(1)
-        .take_while(|l| l.starts_with("  "))
-        // Wrapped description lines are indented further than the two-space name column.
-        .filter(|l| !l[2..].starts_with(' '))
+    command_lines(help_text)
+        .into_iter()
         .filter_map(|l| l.split_whitespace().next())
-        .filter(|name| *name != "help")
         .map(str::to_owned)
         .collect()
 }
