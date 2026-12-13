@@ -13,7 +13,8 @@ use adrkeep_core::config::ResolvedConfig;
 use adrkeep_core::git::{GitClient, GitError};
 use adrkeep_core::lifecycle::{
     build_index_report, deprecate_adr, init_repo, migrate_records, propose_adr, supersede_adr,
-    sync_filenames, sync_filenames_for, transition_proposed, DraftInput, LifecycleError,
+    sync_filenames, sync_filenames_for, transition_proposed, validate_proposal, DraftInput,
+    LifecycleError,
 };
 use adrkeep_core::models::{
     AdrStatus, AuditSeverity, CliEnvelope, Diagnostic, FormatVersion, InvocationPersona,
@@ -221,14 +222,14 @@ fn apply_git_workflow(
     }
     let should_stage =
         (ctx.persona == InvocationPersona::GitAdr || opts.stage || opts.commit) && !opts.no_stage;
+    let targets: Vec<PathBuf> = report
+        .affected_files
+        .iter()
+        .chain(report.removed_files.iter())
+        .map(PathBuf::from)
+        .collect();
+    let refs: Vec<&Path> = targets.iter().map(PathBuf::as_path).collect();
     if should_stage {
-        let targets: Vec<PathBuf> = report
-            .affected_files
-            .iter()
-            .chain(report.removed_files.iter())
-            .map(PathBuf::from)
-            .collect();
-        let refs: Vec<&Path> = targets.iter().map(PathBuf::as_path).collect();
         git.stage_paths(&refs)?;
     }
 
@@ -240,13 +241,6 @@ fn apply_git_workflow(
             }
             None => format!("docs(adr): {}", report.action),
         };
-        let targets: Vec<PathBuf> = report
-            .affected_files
-            .iter()
-            .chain(report.removed_files.iter())
-            .map(PathBuf::from)
-            .collect();
-        let refs: Vec<&Path> = targets.iter().map(PathBuf::as_path).collect();
         let sha = git.commit_paths(&subject, &refs)?;
         report.git_commit = Some(sha);
     }
@@ -433,6 +427,9 @@ pub(crate) fn run_propose(
         Err(err) => return emit_lifecycle_result("propose", ctx.json_mode, Err(err)),
     };
 
+    if let Err(err) = validate_proposal(&title, &loaded.draft) {
+        return emit_lifecycle_result("propose", ctx.json_mode, Err(err));
+    }
     let should_branch = !opts.no_branch
         && (opts.branch || (ctx.persona == InvocationPersona::GitAdr && inside_git));
     let mut prechecked_branch = None;

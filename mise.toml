@@ -1,0 +1,17 @@
+# Pinned dev toolchain, the same versions CI uses (ADR-0013).
+# `mise install` gets them; `mise lock` refreshes mise.lock (checksums), and CI
+# runs `mise lock --check`. Rust stays on rustup (rust-toolchain / dtolnay action).
+
+[settings]
+lockfile = true
+lockfile_platforms = ["linux-x64", "macos-arm64", "windows-x64"]
+
+[tools]
+python = "3.12"
+# OpenSpec's GitHub attestation fails mise's lock-time check (2026-12-12), so for this one
+# tool mise.lock keeps the artifact checksum only: the same check the old curl+sha256 step
+# made. tests/ci keeps every other tool on attestations.
+"github:Fission-AI/OpenSpec" = { version = "2.4.0", github_attestations = false }
+lychee = "0.24.2"
+"github:taiki-e/cargo-llvm-cov" = "0.9.4"
+maturin = "1.16.0"

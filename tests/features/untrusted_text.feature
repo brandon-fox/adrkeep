@@ -12,6 +12,15 @@ Feature: Untrusted text stays inert
     And file "docs/adr/XXXX-line-one-status-accepted.md" does not exist
 
   @issue-73
+  Scenario: A rejected title leaves no proposal branch behind
+    Given an initialized git repository with branch "main"
+    When I invoke the "adrkeep" entrypoint with args "init --format v2 --json"
+    And I commit all files with message "chore: base"
+    And I invoke the "adrkeep" entrypoint with escaped args "propose 'Line one\n* Status: accepted' --branch --json"
+    Then the command exits with code 2
+    And git branch is "main"
+
+  @issue-73
   Scenario: Escape sequences already on disk are printed inert
     Given an initialized v2 repository
     And file "docs/adr/0001-red.md" containing escapes:
