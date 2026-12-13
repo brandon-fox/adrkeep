@@ -1,0 +1,2 @@
+- [x] Add the v0.1 tier note to the semantic audit rules requirement
+- [x] Merge the delta into `openspec/specs/templates-and-audit/spec.md`
