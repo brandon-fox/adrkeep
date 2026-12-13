@@ -285,7 +285,7 @@ fn lifecycle_commands_conform_to_envelope_and_lifecycle_result_schemas() {
         .as_array()
         .expect("edges")
         .iter()
-        .any(|e| e["relation"] == "supersedes" && e["to"] == "0001"));
+        .any(|e| e["relation"] == "supersedes" && e["to"] == "0002"));
 }
 
 #[test]

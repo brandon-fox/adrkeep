@@ -335,6 +335,8 @@ mod tests {
                 superseded_by: None,
                 relates_to: Vec::new(),
                 deprecation_reason: None,
+                decides: None,
+                template: None,
             },
             sections: Vec::new(),
             links: Vec::new(),
