@@ -27,6 +27,7 @@ pub fn run_baseline_audit(
             mode,
             fix: false,
             today: None,
+            base: None,
         },
     )?;
 

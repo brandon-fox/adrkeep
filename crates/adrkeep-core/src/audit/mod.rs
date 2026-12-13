@@ -10,6 +10,7 @@
 //! 5. Walks non-ignored repository files via `ignore` to check `affects:` globs (`ADR010`) and
 //!    in-code `ADR-NNNN` comments (`ADR011`), skipped under `AuditMode::CompatPyadr`.
 
+mod accepted_edits;
 pub mod repo_scan;
 pub mod reporters;
 pub mod rules;
@@ -36,7 +37,7 @@ use template_rules::{
 };
 
 /// Options configuring an [`run_audit`] pass.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct AuditOptions {
     /// Execution mode (`Full`, `PreMerge`, or `CompatPyadr`).
     pub mode: AuditMode,
@@ -44,6 +45,8 @@ pub struct AuditOptions {
     pub fix: bool,
     /// Optional clock override for deterministic `ADR007`/`ADR008` unit testing.
     pub today: Option<Date>,
+    /// Git ref whose merge-base with `HEAD` is the baseline for `ADR013` accepted-record edits.
+    pub base: Option<String>,
 }
 
 impl Default for AuditOptions {
@@ -52,6 +55,7 @@ impl Default for AuditOptions {
             mode: AuditMode::Full,
             fix: false,
             today: None,
+            base: None,
         }
     }
 }
@@ -129,6 +133,16 @@ pub fn run_audit(
         // A record that failed to parse would read as drift; ADR003 already reports it.
         if parse_failures == 0 {
             check_index_drift(repo_root, &records_dir, &docs, &mut findings);
+        }
+        if let Some(base) = opts.base.as_deref() {
+            let git = crate::git::GitClient::new(repo_root);
+            accepted_edits::check_accepted_edits(
+                &git,
+                &cfg.records_dir,
+                base,
+                &docs,
+                &mut findings,
+            )?;
         }
     }
 
@@ -294,7 +308,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-            14
+            15
         );
 
         let gh = render_audit_github(&report);
@@ -384,6 +398,54 @@ mod rule_scenarios {
                 && f.remediation_hint.contains("citations")));
         assert!(has(&r, "ADR002", "still has 'proposed' status"));
         assert!(has(&r, "ADR002", "non-proposed status 'accepted'"));
+    }
+
+    #[test]
+    fn accepted_record_edits_fail_only_with_a_base() {
+        let dir = TempDir::new().expect("tempdir");
+        let root = dir.path();
+        let git = |args: &[&str]| {
+            let ok = std::process::Command::new("git")
+                .current_dir(root)
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+                .args(args)
+                .output()
+                .expect("git")
+                .status
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        let adr_dir = root.join("docs/adr");
+        fs::create_dir_all(&adr_dir).expect("mkdir");
+        let path = adr_dir.join("0001-alpha.md");
+        fs::write(&path, adr("accepted", "", "Alpha")).expect("write");
+        git(&["init", "-q", "-b", "main"]);
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "base"]);
+        fs::write(
+            &path,
+            adr("accepted", "", "Alpha").replace("D.", "Changed."),
+        )
+        .expect("edit");
+        let cfg = ResolvedConfig::load(root, &BTreeMap::new()).expect("cfg");
+        let run = |base: Option<&str>| {
+            run_audit(
+                root,
+                &cfg,
+                &AuditOptions {
+                    base: base.map(str::to_string),
+                    ..Default::default()
+                },
+            )
+        };
+        let with_base = run(Some("main")).expect("audit");
+        assert!(
+            has(&with_base, "ADR013", "changed since main"),
+            "{with_base:#?}"
+        );
+        assert!(!has(&run(None).expect("audit"), "ADR013", ""));
+        let err = run(Some("no-such-ref")).expect_err("unknown base");
+        assert_eq!(err.exit_code(), 2);
     }
 
     #[test]

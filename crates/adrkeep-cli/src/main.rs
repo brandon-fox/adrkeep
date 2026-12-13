@@ -249,7 +249,7 @@ enum Commands {
         action: ReleaseAction,
     },
 
-    /// Audit repository ADRs against ADR001-ADR012
+    /// Audit repository ADRs against ADR001-ADR013
     #[command(visible_alias = "check-adr-repo")]
     Audit {
         /// Run in pyadr check-adr-repo compatibility mode (permits XXXX- drafts)
@@ -267,6 +267,9 @@ enum Commands {
         /// Output format (text|json|sarif|github)
         #[arg(long, default_value = "text")]
         format: String,
+        /// Git ref to diff accepted ADRs against: in-place edits since its merge-base with HEAD fail ADR013
+        #[arg(long)]
+        base: Option<String>,
     },
 
     /// Legacy git-adr pre-merge ADR gate (blocks proposed / XXXX- drafts with ADR006)
@@ -879,6 +882,7 @@ fn main() -> ExitCode {
             fix,
             deny_warnings,
             format,
+            base,
         } => run_audit_cmd(
             ctx,
             "audit",
@@ -888,6 +892,7 @@ fn main() -> ExitCode {
                 fix,
                 deny_warnings,
                 format: &format,
+                base: base.as_deref(),
             },
         ),
         Commands::PreMergeChecks => run_audit_cmd(
@@ -899,6 +904,7 @@ fn main() -> ExitCode {
                 fix: false,
                 deny_warnings: false,
                 format: "text",
+                base: None,
             },
         ),
         Commands::Context {
