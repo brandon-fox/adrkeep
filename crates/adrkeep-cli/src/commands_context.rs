@@ -79,6 +79,9 @@ fn render_context_markdown(bundle: &ContextBundle) -> String {
                 "- **{}** ({}) — {} [{}]",
                 dec.id, dec.title, dec.decision_summary, dec.path
             );
+            if !dec.supersedes.is_empty() {
+                let _ = writeln!(out, "  - Replaces {}", dec.supersedes.join(", "));
+            }
             for c in &dec.key_consequences {
                 let _ = writeln!(out, "  - {c}");
             }

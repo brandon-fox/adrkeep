@@ -300,6 +300,10 @@ pub struct ActiveDecision {
     pub review_after: Option<String>,
     pub decision_summary: String,
     pub key_consequences: Vec<String>,
+    /// IDs this decision replaced (either side of the supersession link), so an agent sees
+    /// the lineage next to the decision. Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supersedes: Vec<String>,
 }
 
 /// Negative guardrail warning against following a `rejected`, `deprecated`, or `superseded` ADR (`Invariant I6`).
