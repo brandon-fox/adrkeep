@@ -82,6 +82,9 @@ pub enum LifecycleError {
     /// Caller supplied invalid or incomplete arguments (exit code `2`).
     #[error("{message}")]
     InvalidInput { message: String, hint: String },
+    /// Effective `records_dir` is not a directory, so an audit would check nothing (exit code `2`).
+    #[error("records_dir '{path}' does not exist or is not a directory")]
+    RecordsDirMissing { path: String },
 }
 
 fn simple_diag(code: &str, file_path: Option<String>, message: String, hint: &str) -> Diagnostic {
@@ -110,7 +113,8 @@ impl LifecycleError {
             | Self::NoProposedAdr
             | Self::AmbiguousProposedAdr { .. }
             | Self::Git(_)
-            | Self::InvalidInput { .. } => 2,
+            | Self::InvalidInput { .. }
+            | Self::RecordsDirMissing { .. } => 2,
         }
     }
 
@@ -172,6 +176,12 @@ impl LifecycleError {
             Self::InvalidInput { hint, .. } => {
                 simple_diag("INVALID_INPUT", None, self.to_string(), hint)
             }
+            Self::RecordsDirMissing { path } => simple_diag(
+                "CONFIG_ERROR",
+                Some(path.clone()),
+                self.to_string(),
+                "Fix `records_dir` in your adrkeep config, pass `--records-dir`, or run `adrkeep init`.",
+            ),
         }
     }
 }
