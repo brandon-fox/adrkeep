@@ -303,13 +303,13 @@ mod tests {
 
         let templates =
             parse_tool_payload(&call_tool(&server, 10, "adr_list_templates", json!({})));
-        assert_eq!(templates.as_array().unwrap().len(), 10);
+        assert_eq!(templates.as_array().unwrap().len(), 11);
 
         let rec = parse_tool_payload(&call_tool(
             &server,
             4,
             "adr_get",
-            json!({"id_or_path": "1"}),
+            json!({"id_or_path": "2"}),
         ));
         assert_eq!(rec["title"], "Use Rust");
 
@@ -327,7 +327,7 @@ mod tests {
             "adr_accept",
             json!({"id_or_path": "XXXX-draft-mcp"}),
         ));
-        assert_eq!(accepted["primary_record"]["numeric_id"], "0002");
+        assert_eq!(accepted["primary_record"]["numeric_id"], "0003");
 
         let proposed = parse_tool_payload(&call_tool(
             &server,
@@ -341,13 +341,13 @@ mod tests {
             &server,
             8,
             "adr_supersede",
-            json!({"old_id": "0002", "new_id": "XXXX-use-sqlite-storage", "accept": true}),
+            json!({"old_id": "0003", "new_id": "XXXX-use-sqlite-storage", "accept": true}),
         ));
         assert_eq!(
             superseded["primary_record"]["frontmatter"]["status"],
             "superseded"
         );
-        assert_eq!(superseded["secondary_record"]["numeric_id"], "0003");
+        assert_eq!(superseded["secondary_record"]["numeric_id"], "0004");
 
         let audited = parse_tool_payload(&call_tool(&server, 11, "adr_audit", json!({})));
         assert!(audited["checked_records"].as_u64().unwrap() >= 3);
@@ -424,9 +424,9 @@ mod tests {
             json!({ "paths": ["src/payments/retry.rs"], "token_budget": 800 }),
         ));
         assert_eq!(bundle["active_decisions"].as_array().unwrap().len(), 1);
-        assert_eq!(bundle["active_decisions"][0]["id"], "0001");
+        assert_eq!(bundle["active_decisions"][0]["id"], "0002");
         assert_eq!(bundle["do_not_follow"].as_array().unwrap().len(), 1);
-        assert_eq!(bundle["do_not_follow"][0]["id"], "0002");
+        assert_eq!(bundle["do_not_follow"][0]["id"], "0003");
 
         let search_hits = parse_tool_payload(&call_tool(
             &server,
@@ -435,7 +435,7 @@ mod tests {
             json!({ "query": "Idempotent" }),
         ));
         assert_eq!(search_hits.as_array().unwrap().len(), 1);
-        assert_eq!(search_hits[0]["id"], "0001");
+        assert_eq!(search_hits[0]["id"], "0002");
 
         let res_list = send_rpc(&server, 3, "resources/list", json!({}));
         assert_eq!(res_list["result"]["resources"][0]["uri"], "adr://index");
@@ -459,7 +459,7 @@ mod tests {
             &server,
             6,
             "resources/read",
-            json!({ "uri": "adr://record/0001" }),
+            json!({ "uri": "adr://record/0002" }),
         );
         assert!(rec_res["result"]["contents"][0]["text"]
             .as_str()
@@ -495,8 +495,8 @@ mod tests {
         let msg_text = compliance_prompt["result"]["messages"][0]["content"]["text"]
             .as_str()
             .unwrap();
-        assert!(msg_text.contains("0001"));
         assert!(msg_text.contains("0002"));
+        assert!(msg_text.contains("0003"));
 
         let draft_prompt = send_rpc(
             &server,

@@ -413,6 +413,9 @@ pub(crate) struct ProposeMetaArgs {
     /// Archetype name (e.g. default, security-waiver, data-contract, vendor-eval, rfc-lite)
     #[arg(long = "type", visible_alias = "archetype")]
     pub(crate) archetype: Option<String>,
+    /// Template the record chooses (with `--type template-decision`; see `templates list`)
+    #[arg(long)]
+    pub(crate) template: Option<String>,
     /// ISO-8601 review_after expiry date (YYYY-MM-DD)
     #[arg(long)]
     pub(crate) review_after: Option<String>,
@@ -450,6 +453,9 @@ pub(crate) fn run_propose(
     if meta.archetype.is_some() {
         loaded.draft.archetype = meta.archetype;
     }
+    if meta.template.is_some() {
+        loaded.draft.template = meta.template;
+    }
     if meta.review_after.is_some() {
         loaded.draft.review_after = meta.review_after;
     }
@@ -471,6 +477,11 @@ pub(crate) fn run_propose(
         joined
     } else if let Some(t) = loaded.title {
         t
+    } else if let (Some("template-decision"), Some(name)) = (
+        loaded.draft.archetype.as_deref(),
+        loaded.draft.template.as_deref(),
+    ) {
+        format!("Use {name} as the ADR template")
     } else {
         return emit_lifecycle_result(
             "propose",
