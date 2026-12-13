@@ -22,7 +22,7 @@
 
 ## Proposed Records
 
-- [XXXX - Emit decision lineage as data and leave rendering to existing tools](XXXX-emit-decision-lineage-as-data-and-leave-rendering-to-existing-tools.md) (2026-12-12)
+- [XXXX - Emit decision lineage as data and leave rendering to existing tools](XXXX-emit-decision-lineage-as-data-and-leave-rendering-to-existing-tools.md) (2026-12-13)
 
 ## Superseded Records
 

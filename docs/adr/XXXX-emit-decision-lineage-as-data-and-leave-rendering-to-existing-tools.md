@@ -1,12 +1,13 @@
 ---
 status: proposed
-date: 2026-12-12
+date: 2026-12-13
 archetype: default
 owners:
-- '@brandon-fox'
+  - "@brandon-fox"
 affects:
-- crates/adrkeep-core/src/lifecycle/index.rs
-- crates/adrkeep-core/src/context.rs
+  - "crates/adrkeep-core/src/lifecycle/index.rs"
+  - "crates/adrkeep-core/src/context.rs"
+review_after: 2027-03-31
 ---
 
 # Emit decision lineage as data and leave rendering to existing tools
