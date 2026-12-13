@@ -584,6 +584,59 @@ pub(crate) fn check_superseded_has_successor(docs: &[ParsedAuditDoc], out: &mut 
     }
 }
 
+// `index` regenerates `<records_dir>/index.md`; a committed index that no longer matches
+// the records means an ADR was added, retitled, or re-statused without the lifecycle.
+pub(crate) fn check_index_drift(
+    repo_root: &Path,
+    records_dir: &Path,
+    docs: &[ParsedAuditDoc],
+    out: &mut Vec<AuditFinding>,
+) {
+    let index_path = records_dir.join("index.md");
+    let finding = |message: String, remediation_hint: &str| AuditFinding {
+        rule_id: "ADR012".to_string(),
+        severity: AuditSeverity::Warning,
+        file_path: crate::lifecycle::rel_path(repo_root, &index_path),
+        adr_id: None,
+        line_start: 1,
+        line_end: 1,
+        is_grandfathered: false,
+        message,
+        remediation_hint: remediation_hint.to_string(),
+    };
+    let on_disk = match std::fs::read_to_string(&index_path) {
+        Ok(text) => text,
+        // No index is fine: repositories that never ran `adrkeep index` have none.
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
+        Err(err) => {
+            out.push(finding(
+                format!("index.md could not be read: {err}."),
+                "Make index.md a readable UTF-8 file, e.g. by running `adrkeep index`.",
+            ));
+            return;
+        }
+    };
+    let include_mermaid = on_disk.contains("```mermaid");
+    let records: Vec<AdrRecord> = docs.iter().map(|d| d.record.clone()).collect();
+    let expected = crate::lifecycle::index::render_index_markdown(&records, include_mermaid);
+    if normalize_newlines(&on_disk) != normalize_newlines(&expected) {
+        out.push(finding(
+            "index.md does not match the ADR records.".to_string(),
+            "Run `adrkeep index` and commit the result.",
+        ));
+    }
+}
+
+fn normalize_newlines(text: &str) -> String {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut out: String = text
+        .lines()
+        .map(|l| format!("{}\n", l.trim_end()))
+        .collect();
+    out.truncate(out.trim_end_matches('\n').len());
+    out
+}
+
 // Verifies Invariant I2 across all parsed records: missing targets, asymmetric
 // backlinks, invalid successor states, and cycles in the supersession graph.
 pub(crate) fn check_supersession_links(docs: &[ParsedAuditDoc], out: &mut Vec<AuditFinding>) {

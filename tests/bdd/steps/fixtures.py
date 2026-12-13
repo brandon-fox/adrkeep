@@ -80,6 +80,13 @@ def _(world, name, count):
     )
 
 
+@given(P("file {name:q} holds invalid UTF-8"))
+def _(world, name):
+    path = world.repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"# Index\n\xff\xfe\n")
+
+
 @given(P("file {name:q} containing escapes:"))
 def _(world, name, docstring):
     world.write(name, docstring.encode("utf-8").decode("unicode_escape"))

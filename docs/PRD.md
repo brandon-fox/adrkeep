@@ -18,7 +18,7 @@ A drop-in replacement for `pyadr` and `git-adr`: one Rust binary, also shipped a
 ## Who it is for
 
 * **Engineers in Python 3.12+ and polyglot repos** who want to swap out `pyadr` without editing their `.adr` config, MADR 2.1.2 history or CI calls.
-* **Maintainers who gate ADRs in CI** with the audit (`ADR001`–`ADR011`), pre-commit hooks and grandfathering watermarks, so old records never break a build.
+* **Maintainers who gate ADRs in CI** with the audit (`ADR001`–`ADR012`), pre-commit hooks and grandfathering watermarks, so old records never break a build.
 * **Scripts and coding agents** that read results through the `--json` envelope instead of parsing text. Agent-specific features (`context`, `mcp`, `init --agents`) are experimental.
 
 Organization template packs, fleet reporting and SARIF are deferred; see ADR-0008.

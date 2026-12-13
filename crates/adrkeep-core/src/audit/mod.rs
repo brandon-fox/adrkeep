@@ -27,8 +27,9 @@ use crate::parser::{discover_adr_files, parse_adr_file};
 
 use repo_scan::scan_repo_globs_and_citations;
 use rules::{
-    check_adr002, check_adr006, check_duplicate_ids, check_record_archetype_placeholders_and_dates,
-    check_superseded_has_successor, check_supersession_links, ParsedAuditDoc,
+    check_adr002, check_adr006, check_duplicate_ids, check_index_drift,
+    check_record_archetype_placeholders_and_dates, check_superseded_has_successor,
+    check_supersession_links, ParsedAuditDoc,
 };
 use template_rules::{
     check_adr014, check_adr015, check_template_in_force, live_template, template_history,
@@ -112,6 +113,7 @@ pub fn run_audit(
         }
     }
 
+    let parse_failures = findings.len();
     let today = opts.today.unwrap_or_else(dates::today);
     let is_compat = opts.mode == AuditMode::CompatPyadr;
     let is_pre_merge = opts.mode == AuditMode::PreMerge;
@@ -124,6 +126,10 @@ pub fn run_audit(
     check_supersession_links(&docs, &mut findings);
     if !is_compat {
         check_superseded_has_successor(&docs, &mut findings);
+        // A record that failed to parse would read as drift; ADR003 already reports it.
+        if parse_failures == 0 {
+            check_index_drift(repo_root, &records_dir, &docs, &mut findings);
+        }
     }
 
     for doc in &docs {
@@ -288,7 +294,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-            13
+            14
         );
 
         let gh = render_audit_github(&report);

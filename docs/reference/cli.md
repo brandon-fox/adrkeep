@@ -31,7 +31,7 @@ Commands:
   sync              Synchronize ADR filenames with their # Title heading slug
   migrate           Migrate legacy Format v1 MADR 2.1.2 ADRs to Format v2 YAML frontmatter
   release           Read-only release readiness gates and bump recommendation (release-please owns the release)
-  audit             Audit repository ADRs against ADR001-ADR011 [alias: check-adr-repo]
+  audit             Audit repository ADRs against ADR001-ADR012 [alias: check-adr-repo]
   pre-merge-checks  Legacy git-adr pre-merge ADR gate (blocks proposed / XXXX- drafts with ADR006)
   context           Query active ADRs and do_not_follow guardrails for paths or git diff
   commit            Stage and commit ADR files with a standardized git-adr commit message
@@ -489,7 +489,7 @@ Options:
 ### `adrkeep audit`
 
 ```text
-Audit repository ADRs against ADR001-ADR011
+Audit repository ADRs against ADR001-ADR012
 
 Usage: adrkeep audit [OPTIONS]
 
