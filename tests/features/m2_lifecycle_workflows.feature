@@ -66,7 +66,7 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
     And stdout equals line "cafe-api-v2"
 
   Scenario: Audit validates explicit --format values honestly without silent fallback
-    Given an isolated repository directory
+    Given an initialized v2 repository
     When I invoke the "adrkeep" entrypoint with args "audit --format github"
     Then the command exits with code 0
     When I invoke the "adrkeep" entrypoint with args "audit --format sarif --json"

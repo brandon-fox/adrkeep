@@ -7,6 +7,7 @@ Thank you for considering contributing to `adrkeep`! This guide covers local set
 * **Rust `1.88+`** (`rustfmt` and `clippy` included)
 * **`git`** available on `PATH`
 * **Python `3.10+`** (optional: only for running `tests/wheel_smoke.py` or previewing the MkDocs documentation site)
+* **[mise](https://mise.jdx.dev)** (optional): `mise install` gives you the exact tools CI uses (Python, OpenSpec, lychee, cargo-llvm-cov, maturin), pinned in [`mise.toml`](./mise.toml) and checksum-locked in [`mise.lock`](./mise.lock) ([ADR-0013](./docs/adr/0013-use-mise-as-the-pinned-toolchain-manager-for-local-and-ci.md)). To bump a tool, edit `mise.toml` and open the PR; CI rewrites `mise.lock` for you. Rust comes from `rustup`.
 
 ## Local Development & Test Commands
 

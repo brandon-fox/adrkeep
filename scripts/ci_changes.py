@@ -25,7 +25,7 @@ NONE = ()
 
 # (patterns, groups to run). `*` matches across `/`.
 RULES = (
-    # The CI definition itself: prove every job still works.
+    # The CI definition itself and its tool pins: prove every job still works.
     (
         (
             ".github/workflows/ci.yml",
@@ -37,6 +37,8 @@ RULES = (
             ".github/workflows/docs.yml",
             "scripts/ci_changes.py",
             "tests/ci/*",
+            "mise.toml",
+            "mise.lock",
         ),
         ALL,
     ),
@@ -53,6 +55,7 @@ RULES = (
     # Wheel inputs.
     (("pyproject.toml", "tests/wheel_smoke.py", ".github/requirements-ci.txt", "LICENSE"), ("wheel",)),
     (("scripts/check_pypi_readme.py", "README.md"), ("docs", "doctests", "wheel")),
+    (("scripts/check_changelog_commits.py",), ("docs",)),
     (("tests/features/*", "tests/bdd/*", "tests/*.rs"), ("code", "linux", "docs", "doctests")),
     # ADRs and their generated index: the audit, the docs build and links are the whole story.
     (("docs/adr/*",), ("docs",)),

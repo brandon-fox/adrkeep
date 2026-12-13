@@ -60,13 +60,20 @@ pub fn run_audit(
     cfg: &ResolvedConfig,
     opts: &AuditOptions,
 ) -> Result<AuditReport, LifecycleError> {
+    let records_dir = repo_root.join(&cfg.records_dir);
+    // A missing records dir would audit zero records and pass; pyadr does the same, so only
+    // `--compat-pyadr` keeps that behaviour (an existing but empty directory always passes).
+    if opts.mode != AuditMode::CompatPyadr && !records_dir.is_dir() {
+        return Err(LifecycleError::RecordsDirMissing {
+            path: cfg.records_dir.clone(),
+        });
+    }
     let mut fixed_files = Vec::new();
     if opts.fix {
         let sync_rep = sync_filenames(repo_root, cfg)?;
         fixed_files = sync_rep.affected_files;
     }
 
-    let records_dir = repo_root.join(&cfg.records_dir);
     let paths = discover_adr_files(&records_dir).map_err(|source| LifecycleError::Io {
         path: records_dir.display().to_string(),
         source,
@@ -445,5 +452,40 @@ mod rule_scenarios {
             .iter()
             .any(|f| f.rule_id == "ADR008" && f.severity == AuditSeverity::Warning));
         assert!(has(&r, "ADR006", ""));
+    }
+
+    #[test]
+    fn sequential_strategy_allows_numbered_proposed_but_pre_merge_blocks_it() {
+        let r = audit(
+            &[("0001-seq-one.md", adr("proposed", "", "Seq One"))],
+            "id_strategy = \"sequential\"\n",
+        );
+        assert!(!has(&r, "ADR002", "still has 'proposed' status"), "{r:#?}");
+        assert!(has(&r, "ADR006", ""));
+    }
+
+    #[test]
+    fn missing_records_dir_fails_except_in_pyadr_compat_mode() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        for mode in [AuditMode::Full, AuditMode::PreMerge] {
+            let opts = AuditOptions {
+                mode,
+                ..Default::default()
+            };
+            let err = run_audit(dir.path(), &cfg, &opts).expect_err("missing dir must fail");
+            assert_eq!(err.exit_code(), 2);
+            assert_eq!(err.to_diagnostic().code, "CONFIG_ERROR");
+        }
+        let compat = AuditOptions {
+            mode: AuditMode::CompatPyadr,
+            ..Default::default()
+        };
+        assert_eq!(
+            run_audit(dir.path(), &cfg, &compat)
+                .expect("compat")
+                .checked_records,
+            0
+        );
     }
 }

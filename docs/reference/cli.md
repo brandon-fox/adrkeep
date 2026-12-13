@@ -38,9 +38,7 @@ Commands:
 
 Options:
       --repo-root <REPO_ROOT>
-          Repository root path (defaults to current working directory)
-
-          [default: .]
+          Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
 
       --records-dir <RECORDS_DIR>
           Override ADR records directory (takes precedence over environment and config files)
@@ -71,7 +69,7 @@ Discover CLI commands, audit rules, and resolved configuration
 Usage: adrkeep capabilities [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -89,7 +87,7 @@ Arguments:
   <NAME>  Schema target name
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -107,7 +105,7 @@ Arguments:
   [ARGS]...  Optional subcommand (list|get|set) or legacy pyadr `<key> [<value>]`
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -125,7 +123,7 @@ Arguments:
   <TARGET>  Numeric ID (e.g. 0042 or 42), filename stem, or file path
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -140,7 +138,7 @@ Discover and list ADR records in the configured records directory
 Usage: adrkeep list [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --status <STATUS>            Optional status filter (proposed|accepted|rejected|deprecated|superseded)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
@@ -161,7 +159,7 @@ Commands:
   help  Print this message or the help of the given subcommand(s)
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -176,7 +174,7 @@ List available archetypes across repo-local, org-pack, and built-in tiers
 Usage: adrkeep templates list [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -194,7 +192,7 @@ Arguments:
   <NAME>  Archetype name (e.g. default, legacy-madr2, or a repo-local archetype)
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -209,7 +207,7 @@ Run built-in JSON-RPC 2.0 MCP server over stdio
 Usage: adrkeep mcp [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -225,7 +223,7 @@ Usage: adrkeep init [OPTIONS]
 
 Options:
       --format <FORMAT>            Initial ADR format (v2 or v1)
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --agents                     Bootstrap .agents/skills/adr/SKILL.md, idempotent AGENTS.md section, and .mcp.json
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
@@ -246,7 +244,7 @@ Arguments:
 
 Options:
       --from-json <FROM_JSON>        Optional JSON draft payload containing title/context/decision/owners/affects
-      --repo-root <REPO_ROOT>        Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>        Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --branch                       Create a new git branch `adr/propose-<slug>`
       --records-dir <RECORDS_DIR>    Override ADR records directory (takes precedence over environment and config files)
       --json                         Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
@@ -275,7 +273,7 @@ Arguments:
   [TARGET]  Numeric ID, stem, or path (auto-resolves sole proposed ADR if omitted)
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --stage                      Stage changed/removed ADR files in git
       --no-stage                   Skip automatic git staging (for git-adr persona)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
@@ -296,7 +294,7 @@ Arguments:
   [TARGET]  Numeric ID, stem, or path (auto-resolves sole proposed ADR if omitted)
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --stage                      Stage changed/removed ADR files in git
       --no-stage                   Skip automatic git staging (for git-adr persona)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
@@ -318,7 +316,7 @@ Arguments:
 
 Options:
       --reason <REASON>            Deprecation reason recorded in metadata
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --stage                      Stage changed/removed ADR files in git
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
@@ -341,7 +339,7 @@ Arguments:
 
 Options:
       --accept                     Promote a proposed replacement ADR to accepted in the same transaction
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --stage                      Stage changed/removed ADR files in git
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
@@ -360,7 +358,7 @@ Usage: adrkeep index [OPTIONS]
 
 Options:
       --mermaid                    Include a Mermaid flowchart lineage graph
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -375,7 +373,7 @@ Synchronize ADR filenames with their # Title heading slug
 Usage: adrkeep sync [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -395,7 +393,7 @@ Commands:
   help    Print this message or the help of the given subcommand(s)
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -411,7 +409,7 @@ Usage: adrkeep release gates [OPTIONS]
 
 Options:
       --mode <MODE>                Gate mode (ci|pre-cut|verify-cut|tag) [default: ci]
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --target <TARGET>            Target version
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
@@ -434,7 +432,7 @@ Summarize Conventional Commits since the latest tag and the recommended bump
 Usage: adrkeep release status [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --since-tag <SINCE_TAG>      Analyze commits since this tag instead of the latest v* tag
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --require-conventional       Fail if any commit since the tag is not a Conventional Commit
@@ -453,7 +451,7 @@ Usage: adrkeep audit [OPTIONS]
 
 Options:
       --compat-pyadr               Run in pyadr check-adr-repo compatibility mode (permits XXXX- drafts)
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --pre-merge                  Fail on proposed / XXXX- draft ADRs (ADR006)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --fix                        Auto-fix ADR002 filename-slug drift before auditing
@@ -472,7 +470,7 @@ Legacy git-adr pre-merge ADR gate (blocks proposed / XXXX- drafts with ADR006)
 Usage: adrkeep pre-merge-checks [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -491,7 +489,7 @@ Arguments:
 
 Options:
       --diff <DIFF>                  Collect changed paths since git base ref (combined with working tree changes)
-      --repo-root <REPO_ROOT>        Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>        Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>    Override ADR records directory (takes precedence over environment and config files)
       --token-budget <TOKEN_BUDGET>  Maximum output token budget (minimum 100, default 2000) [default: 2000]
       --json                         Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
@@ -512,7 +510,7 @@ Arguments:
 
 Options:
       --message <MESSAGE>          Override generated commit message
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
@@ -530,7 +528,7 @@ Arguments:
   [ARGS]...  Helper name and its words; global options anywhere are parsed as options (put a leading-hyphen word after `--`)
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
