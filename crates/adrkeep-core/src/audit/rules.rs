@@ -503,7 +503,15 @@ pub(crate) fn check_record_archetype_placeholders_and_dates(
                 }
             }
             validate_ttl_and_sections(doc, &arch, grandfathered, out);
-            check_adr005(doc, &arch.schema.forbid_placeholders, grandfathered, out);
+            let mut forbidden = arch.schema.forbid_placeholders.clone();
+            if rec.frontmatter.status == AdrStatus::Accepted {
+                forbidden.extend(
+                    crate::templates::schema::DRAFT_PROSE_PLACEHOLDERS
+                        .iter()
+                        .map(|t| (*t).to_string()),
+                );
+            }
+            check_adr005(doc, &forbidden, grandfathered, out);
             check_adr007_and_adr008(doc, cfg, today, arch.schema.max_ttl_days.is_some(), out);
         }
         Err(_) => {

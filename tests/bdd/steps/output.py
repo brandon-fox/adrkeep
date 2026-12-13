@@ -57,6 +57,12 @@ def _(world, path, expected):
     assert actual is as_bool(expected), f"{path}: {actual!r} != {expected}"
 
 
+@then(P("JSON path {path:q} is null"))
+def _(world, path):
+    actual = json_at(world.last.json(), path)
+    assert actual is None, f"{path}: {actual!r} is not null"
+
+
 @then(P("JSON path {path:q} equals integer {expected:d}"))
 @then(P("the JSON path {path:q} is integer {expected:d}"))
 def _(world, path, expected):
@@ -181,7 +187,7 @@ def _(world):
     assert doc["version"] == "2.1.0" and "sarif-2.1.0" in doc.get("$schema", "")
     assert len(doc["runs"]) == 1
     driver = doc["runs"][0]["tool"]["driver"]
-    assert driver["name"] == "adrkeep" and len(driver["rules"]) == 11
+    assert driver["name"] == "adrkeep" and len(driver["rules"]) == 13
     for res in doc["runs"][0]["results"]:
         assert isinstance(res["ruleId"], str)
         assert res["level"] in ("error", "warning", "note")

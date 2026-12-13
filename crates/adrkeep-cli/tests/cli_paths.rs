@@ -109,7 +109,12 @@ fn lifecycle_in_text_mode() {
         &["supersede", "2", "XXXX-use-cockroachdb", "--accept"],
         0,
     );
-    expect(r, &["propose", "Use Redis"], 0);
+    std::fs::write(
+        r.join("redis.json"),
+        r#"{"context":"Sessions need a shared cache.","decision":"Use Redis for sessions.","consequences":"One more service to run."}"#,
+    )
+    .unwrap();
+    expect(r, &["propose", "Use Redis", "--from-json", "redis.json"], 0);
     expect(r, &["accept", "XXXX-use-redis"], 0);
     expect(r, &["deprecate", "4", "--reason", "No longer needed"], 0);
     let idx = expect(r, &["index", "--mermaid"], 0);

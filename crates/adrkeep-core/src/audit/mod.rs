@@ -13,6 +13,7 @@
 pub mod repo_scan;
 pub mod reporters;
 pub mod rules;
+pub(crate) mod template_rules;
 
 use std::fs;
 use std::path::Path;
@@ -28,6 +29,9 @@ use repo_scan::scan_repo_globs_and_citations;
 use rules::{
     check_adr002, check_adr006, check_duplicate_ids, check_record_archetype_placeholders_and_dates,
     check_supersession_links, ParsedAuditDoc,
+};
+use template_rules::{
+    check_adr014, check_adr015, check_template_in_force, live_template, template_history,
 };
 
 /// Options configuring an [`run_audit`] pass.
@@ -113,6 +117,10 @@ pub fn run_audit(
     let is_pre_merge = opts.mode == AuditMode::PreMerge;
 
     check_duplicate_ids(&docs, &mut findings);
+    let history = template_history(&docs);
+    if !is_compat {
+        check_adr014(repo_root, cfg, &docs, &mut findings);
+    }
     check_supersession_links(&docs, &mut findings);
 
     for doc in &docs {
@@ -128,6 +136,13 @@ pub fn run_audit(
                 today,
                 &mut findings,
             );
+            check_template_in_force(
+                doc,
+                &history,
+                rules::is_record_grandfathered(&doc.record, cfg),
+                &mut findings,
+            );
+            check_adr015(repo_root, cfg, doc, &mut findings);
         }
     }
 
@@ -166,6 +181,7 @@ pub fn run_audit(
         warning_count,
         grandfathered_count,
         fixed_files,
+        template_decision: live_template(&docs),
         findings,
     })
 }
@@ -267,7 +283,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-            11
+            13
         );
 
         let gh = render_audit_github(&report);
