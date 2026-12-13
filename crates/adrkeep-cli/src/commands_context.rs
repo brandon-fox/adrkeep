@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use adrkeep_core::context::{resolve_context, ContextQuery};
 use adrkeep_core::models::{CliEnvelope, ContextBundle};
+use adrkeep_core::text::terminal_safe;
 
 use crate::commands_lifecycle::{emit_diagnostics, print_json_envelope, CmdContext};
 
@@ -37,42 +38,57 @@ pub(crate) fn run_context(
     }
 }
 
-/// Prints active decisions and `do_not_follow` guardrails in human- and agent-readable Markdown.
+/// Prints active decisions and `do_not_follow` guardrails in human- and agent-readable Markdown,
+/// with control characters from ADR text escaped.
 fn print_context_markdown(bundle: &ContextBundle) {
+    print!("{}", terminal_safe(&render_context_markdown(bundle)));
+}
+
+fn render_context_markdown(bundle: &ContextBundle) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::new();
     let trunc_label = if bundle.truncated { " [truncated]" } else { "" };
-    println!(
+    let _ = writeln!(
+        out,
         "# ADR Context (~{}/{} tokens){}",
         bundle.token_estimate, bundle.token_budget, trunc_label
     );
     if !bundle.queried_paths.is_empty() {
-        println!("\nQueried paths: {}", bundle.queried_paths.join(", "));
+        let _ = writeln!(out, "\nQueried paths: {}", bundle.queried_paths.join(", "));
     }
     if let Some(ref base) = bundle.diff_base {
-        println!("Diff base: {base}");
+        let _ = writeln!(out, "Diff base: {base}");
     }
 
-    println!("\n## Active Decisions ({})", bundle.active_decisions.len());
+    let _ = writeln!(
+        out,
+        "\n## Active Decisions ({})",
+        bundle.active_decisions.len()
+    );
     if bundle.active_decisions.is_empty() {
-        println!("- _None matched._");
+        let _ = writeln!(out, "- _None matched._");
     } else {
         for dec in &bundle.active_decisions {
-            println!(
+            let _ = writeln!(
+                out,
                 "- **{}** ({}) — {} [{}]",
                 dec.id, dec.title, dec.decision_summary, dec.path
             );
             for c in &dec.key_consequences {
-                println!("  - {c}");
+                let _ = writeln!(out, "  - {c}");
             }
         }
     }
 
     if !bundle.do_not_follow.is_empty() {
-        println!(
+        let _ = writeln!(
+            out,
             "\n## Do Not Follow Guardrails ({})",
             bundle.do_not_follow.len()
         );
         for notice in &bundle.do_not_follow {
-            println!(
+            let _ = writeln!(
+                out,
                 "- **{}** [{}]: {} ({}) [{}]",
                 notice.id,
                 notice.status.as_str(),
@@ -82,4 +98,5 @@ fn print_context_markdown(bundle: &ContextBundle) {
             );
         }
     }
+    out
 }
