@@ -52,29 +52,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: "2026.12.7" # signature-verified by the action
+          install_args: "github:Fission-AI/OpenSpec"
+      - name: mise.lock matches mise.toml (ADR-0013)
+        run: mise lock --check
       - name: Validate OpenSpec living specifications
         env:
           OPENSPEC_TELEMETRY: "0"
           DO_NOT_TRACK: "1"
-        run: |
-          set -euo pipefail
-          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL https://github.com/Fission-AI/OpenSpec/releases/download/v2.4.0/openspec-linux-x64.tar.gz -o /tmp/openspec.tar.gz
-          echo "58e114f2ac3117d682fb275c12859bb238151dfaf8bd74af680002f01e04267f  /tmp/openspec.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/openspec.tar.gz -C /tmp openspec
-          chmod +x /tmp/openspec
-          /tmp/openspec validate --all --strict
+        run: openspec validate --all --strict
       - name: OpenSpec skills match pinned openspec
         env:
           OPENSPEC_TELEMETRY: "0"
           DO_NOT_TRACK: "1"
         run: |
           set -euo pipefail
-          /tmp/openspec update --force .
+          openspec update --force .
           drift="$(git status --porcelain -- .agents/skills)"
           if [[ -n "$drift" ]]; then
             printf '%s\n' "$drift"
             git diff -- .agents/skills
-            echo "::error::.agents/skills differs from openspec v2.4.0 output. Run 'openspec update --force .' and commit, or customize via openspec/config.yaml."
+            echo "::error::.agents/skills differs from the mise-pinned openspec output. Run 'openspec update --force .' and commit, or customize via openspec/config.yaml."
             exit 1
           fi
 

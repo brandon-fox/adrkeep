@@ -1,0 +1,5 @@
+- [x] Spec delta and `capabilities.schema.json` `tier` field
+- [x] Feature scenario: capabilities report every command's tier
+- [x] `SupportTier` in `adrkeep-core`; tier per command; `templates` experimental
+- [x] Generate README and docs tier lists from code; drift test in `cargo test`
+- [x] Merge the delta into `openspec/specs/agent-context-mcp/spec.md`

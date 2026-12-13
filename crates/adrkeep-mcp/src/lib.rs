@@ -303,7 +303,7 @@ mod tests {
 
         let templates =
             parse_tool_payload(&call_tool(&server, 10, "adr_list_templates", json!({})));
-        assert_eq!(templates.as_array().unwrap().len(), 6);
+        assert_eq!(templates.as_array().unwrap().len(), 10);
 
         let rec = parse_tool_payload(&call_tool(
             &server,

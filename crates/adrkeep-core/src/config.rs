@@ -558,6 +558,18 @@ struct PyprojectTool {
     adr: Option<TomlAdrSection>,
 }
 
+/// Returns `true` when `dir` holds its own ADR settings: `.adr.toml`, a legacy `.adr` file,
+/// or a `pyproject.toml` with a `[tool.adr]` table. Used to pick the repository root.
+pub fn has_local_settings(dir: &Path) -> bool {
+    if dir.join(".adr.toml").is_file() || dir.join(".adr").is_file() {
+        return true;
+    }
+    fs::read_to_string(dir.join("pyproject.toml"))
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .is_some_and(|doc| doc.get("tool").and_then(|t| t.get("adr")).is_some())
+}
+
 // `.adr.toml` accepts `[tool.adr]`, `[adr]`, or flat top-level keys (`#[serde(flatten)]`)
 // so users can copy snippets from `pyproject.toml` or write standalone `.adr.toml` files.
 #[derive(Debug, Deserialize, Default)]
@@ -726,6 +738,25 @@ fn apply_env(cfg: &mut ResolvedConfig, env: &BTreeMap<String, String>) -> Result
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn local_settings_cover_adr_toml_legacy_ini_and_pyproject_tool_adr() {
+        let dir = TempDir::new().expect("tempdir");
+        let root = dir.path();
+        assert!(!has_local_settings(root));
+        fs::write(root.join("pyproject.toml"), "[project]\nname = \"x\"\n").expect("w");
+        assert!(!has_local_settings(root));
+        fs::write(
+            root.join("pyproject.toml"),
+            "[tool.adr]\nrecords_dir = \"d\"\n",
+        )
+        .expect("w");
+        assert!(has_local_settings(root));
+        let ini = root.join("ini");
+        fs::create_dir(&ini).expect("mkdir");
+        fs::write(ini.join(".adr"), "[adr]\n").expect("w");
+        assert!(has_local_settings(&ini));
+    }
 
     #[test]
     fn defaults_when_no_config_present() {
