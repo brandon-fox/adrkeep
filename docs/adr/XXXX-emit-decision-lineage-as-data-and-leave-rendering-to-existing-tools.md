@@ -36,4 +36,4 @@ Measured 2026-12-12: today's whole-repo graph is 15 KB / 62 edges at 100 decisio
 * Good: large repositories keep a working index; the full graph stays available as data.
 * Trade-off: no timeline. A record has one `date`, which `supersede` and `deprecate` overwrite by design; a timeline needs `git log --follow` or new dated fields. Revisit once the graph is used.
 * Trade-off: impact for Format v1 records is limited to citations, because only Format v2 carries `affects:`.
-* Kill criterion: if four weeks after release the graph has not been opened in real repos, remove `graph --json` and keep the Mermaid.
+* Kill criterion: if by 2027-03-31 (the v0.2.0 adoption date) no issue, discussion or downstream repository uses `graph`, `inspect --impact` or the index graph, remove all three together through a superseding ADR. Do not remove `graph --json` alone: past the index limits it is the only full graph, and agents read it.
