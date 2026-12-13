@@ -47,6 +47,17 @@ v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](https://github.com/brand
 
 ---
 
+## Install
+
+```bash
+pip install adrkeep                    # or: pipx install adrkeep / uv tool install adrkeep
+mise use github:brandon-fox/adrkeep    # prebuilt binary, no Python or Rust needed
+```
+
+Both put `adrkeep`, `pyadr`, and `git-adr` on `PATH`. Prebuilt archives for Linux, macOS, and Windows are on each [GitHub Release](https://github.com/brandon-fox/adrkeep/releases). See [Getting Started](https://github.com/brandon-fox/adrkeep/blob/main/docs/getting-started/index.md) for pinning with `mise.toml` and other options.
+
+---
+
 ## Quickstart (From Source)
 
 ### Build From Source (Cargo)
