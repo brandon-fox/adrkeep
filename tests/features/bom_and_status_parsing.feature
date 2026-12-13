@@ -53,7 +53,7 @@ Feature: BOM files and MADR 3/4 statuses parse
 
   @issue-147
   Scenario: Format v2 accepts MADR 3/4 status spellings
-    Given file "docs/adr/0001-use-x.md" containing:
+    Given file "docs/adr/0002-use-x.md" containing:
       """
       ---
       status: Accepted
@@ -74,10 +74,10 @@ Feature: BOM files and MADR 3/4 statuses parse
 
       Q.
       """
-    And file "docs/adr/0002-use-y.md" containing:
+    And file "docs/adr/0003-use-y.md" containing:
       """
       ---
-      status: superseded by 0003
+      status: superseded by 0004
       date: 2020-01-01
       ---
 
@@ -95,12 +95,12 @@ Feature: BOM files and MADR 3/4 statuses parse
 
       Q.
       """
-    And file "docs/adr/0003-use-z.md" containing:
+    And file "docs/adr/0004-use-z.md" containing:
       """
       ---
       status: accepted
       date: 2020-01-02
-      supersedes: ["0002"]
+      supersedes: ["0003"]
       ---
 
       # Use Z
@@ -119,13 +119,13 @@ Feature: BOM files and MADR 3/4 statuses parse
       """
     When I invoke the "adrkeep" entrypoint with args "audit --format json"
     Then the command exits with code 0
-    And ADR "0001" has status "accepted" and format_version "v2_frontmatter"
-    And ADR "0002" has status "superseded" and frontmatter "superseded_by" equal to "0003"
+    And ADR "0002" has status "accepted" and format_version "v2_frontmatter"
+    And ADR "0003" has status "superseded" and frontmatter "superseded_by" equal to "0004"
 
   @issue-147
   Scenario: A capitalized v2 status stays writable by lifecycle commands
     Given an initialized v2 repository
-    And file "docs/adr/0001-old-way.md" containing:
+    And file "docs/adr/0002-old-way.md" containing:
       """
       ---
       status: Accepted
@@ -146,7 +146,7 @@ Feature: BOM files and MADR 3/4 statuses parse
 
       E.
       """
-    And an accepted ADR "0002" titled "New way"
-    When I run "adrkeep supersede 0001 0002 --json"
+    And an accepted ADR "0003" titled "New way"
+    When I run "adrkeep supersede 0002 0003 --json"
     Then the command exits with code 0
-    And ADR "0001" has status "superseded" and frontmatter "superseded_by" equal to "0002"
+    And ADR "0002" has status "superseded" and frontmatter "superseded_by" equal to "0003"
