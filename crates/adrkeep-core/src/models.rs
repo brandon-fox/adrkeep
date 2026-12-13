@@ -688,7 +688,7 @@ pub const AUDIT_FORMATS: &[&str] = &["text", "json", "github"];
 const SURFACE_TIERS: &[(&str, SupportTier)] = &[
     ("the `pyadr` and `git-adr` personas", SupportTier::Supported),
     (
-        "the `default` and `legacy-madr2` archetypes",
+        "the `default`, `legacy-madr2`, `madr-2`, `madr-3`, `madr-4` and `madr-4-minimal` archetypes",
         SupportTier::Supported,
     ),
     ("the `--json` envelope", SupportTier::Supported),

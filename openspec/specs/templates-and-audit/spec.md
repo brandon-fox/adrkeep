@@ -2,7 +2,7 @@
 
 ## Purpose
 
-> **v0.1 tier:** audits and the `default`/`legacy-madr2` archetypes are supported. SARIF output and the `security-waiver`, `data-contract`, `vendor-eval` and `rfc-lite` archetypes were removed under ADR-0008.
+> **v0.1 tier:** audits and the `default`, `legacy-madr2`, `madr-2`, `madr-3`, `madr-4` and `madr-4-minimal` archetypes are supported. SARIF output and the `security-waiver`, `data-contract`, `vendor-eval` and `rfc-lite` archetypes were removed under ADR-0008.
 
 Provides 3-tier sandboxed `minijinja` archetype templates with declarative `schema.yaml` constraints and static repository auditing (`ADR001`–`ADR011`) with grandfathering, auto-fix, and multi-format reporting.
 
