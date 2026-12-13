@@ -131,6 +131,30 @@ impl GitClient {
         Ok(())
     }
 
+    /// Picks the base for a new ADR branch. An `explicit` (configured) base is always used as
+    /// given. The built-in default `configured` is used when that ref exists; otherwise the
+    /// remote default branch (`origin/HEAD`, when its target exists), then the current
+    /// branch, so `master`-only repos work without config.
+    pub fn resolve_base_branch(&self, configured: &str, explicit: bool) -> String {
+        if explicit || self.rev_exists(configured) {
+            return configured.to_string();
+        }
+        self.run_args([
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ])
+        .ok()
+        .filter(|r| !r.is_empty() && self.rev_exists(r))
+        .or_else(|| {
+            self.current_branch()
+                .ok()
+                .filter(|b| !b.is_empty() && b != "HEAD")
+        })
+        .unwrap_or_else(|| configured.to_string())
+    }
+
     /// Returns the abbreviated current branch name (`HEAD`).
     pub fn current_branch(&self) -> Result<String, GitError> {
         self.run_args(["rev-parse", "--abbrev-ref", "HEAD"])
@@ -165,18 +189,69 @@ impl GitClient {
         if paths.is_empty() {
             return Ok(());
         }
-        let mut args: Vec<std::ffi::OsString> = vec!["add".into(), "-A".into(), "--".into()];
-        for path in paths {
-            let rel = path.strip_prefix(&self.workdir).unwrap_or(path);
-            args.push(rel.as_os_str().to_owned());
-        }
+        // `--literal-pathspecs` keeps `:(top)*`, `*` or `.` from matching unrelated files.
+        let mut args: Vec<std::ffi::OsString> = vec![
+            "--literal-pathspecs".into(),
+            "add".into(),
+            "-A".into(),
+            "--".into(),
+        ];
+        args.extend(self.rel_args(paths));
         self.run_args(args)?;
         Ok(())
+    }
+
+    fn rel_args(&self, paths: &[&Path]) -> Vec<std::ffi::OsString> {
+        paths
+            .iter()
+            .map(|path| {
+                path.strip_prefix(&self.workdir)
+                    .unwrap_or(path)
+                    .as_os_str()
+                    .to_owned()
+            })
+            .collect()
     }
 
     /// Commits currently staged changes with `message` and returns the short commit SHA.
     pub fn commit(&self, message: &str) -> Result<String, GitError> {
         self.run_args(["commit", "-m", message])?;
+        self.run_args(["rev-parse", "--short", "HEAD"])
+    }
+
+    /// Commits only the staged changes under `paths` (literal pathspecs), leaving anything else
+    /// the user had staged out of the commit, and returns the short commit SHA.
+    pub fn commit_paths(&self, message: &str, paths: &[&Path]) -> Result<String, GitError> {
+        let mut diff: Vec<std::ffi::OsString> = vec![
+            "--literal-pathspecs".into(),
+            "diff".into(),
+            "--cached".into(),
+            // Without this a staged rename lists only its new name, and the deletion of the
+            // old name would stay staged instead of being committed.
+            "--no-renames".into(),
+            "--name-only".into(),
+            "-z".into(),
+            "--".into(),
+        ];
+        diff.extend(self.rel_args(paths));
+        let staged = self.run_args(diff)?;
+        let staged: Vec<&str> = staged.split('\0').filter(|p| !p.is_empty()).collect();
+        if staged.is_empty() {
+            return Err(GitError::CommandFailed {
+                command: "git commit --only".to_string(),
+                stderr: "nothing to commit for the given ADR paths".to_string(),
+            });
+        }
+        let mut args: Vec<std::ffi::OsString> = vec![
+            "--literal-pathspecs".into(),
+            "commit".into(),
+            "--only".into(),
+            "-m".into(),
+            message.into(),
+            "--".into(),
+        ];
+        args.extend(staged.iter().map(std::ffi::OsString::from));
+        self.run_args(args)?;
         self.run_args(["rev-parse", "--short", "HEAD"])
     }
 
@@ -364,6 +439,51 @@ mod tests {
     use super::*;
     use std::fs;
     use tempfile::TempDir;
+
+    fn repo_on(branch: &str) -> (TempDir, GitClient) {
+        let dir = TempDir::new().expect("tmp");
+        let git = GitClient::new(dir.path());
+        git.init(branch).expect("init");
+        for args in [
+            ["config", "user.email", "t@example.invalid"],
+            ["config", "user.name", "t"],
+            ["config", "commit.gpgsign", "false"],
+        ] {
+            git.run_args(args).expect("config");
+        }
+        git.run_args(["commit", "--allow-empty", "-m", "init"])
+            .expect("commit");
+        (dir, git)
+    }
+
+    #[test]
+    fn resolve_base_branch_falls_back_only_for_the_default() {
+        let (_dir, git) = repo_on("master");
+        assert_eq!(git.resolve_base_branch("main", false), "master");
+        assert_eq!(git.resolve_base_branch("main", true), "main");
+        assert_eq!(git.resolve_base_branch("master", false), "master");
+    }
+
+    #[test]
+    fn resolve_base_branch_skips_a_dangling_origin_head() {
+        let (_dir, git) = repo_on("trunk");
+        git.run_args([
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/gone",
+        ])
+        .expect("dangling origin/HEAD");
+        assert_eq!(git.resolve_base_branch("main", false), "trunk");
+        git.run_args(["update-ref", "refs/remotes/origin/dev", "HEAD"])
+            .expect("origin/dev");
+        git.run_args([
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/dev",
+        ])
+        .expect("origin/HEAD");
+        assert_eq!(git.resolve_base_branch("main", false), "origin/dev");
+    }
 
     #[test]
     fn validate_git_ref_rejects_option_injection_and_traversal() {

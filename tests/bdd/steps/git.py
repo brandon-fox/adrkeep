@@ -1,5 +1,7 @@
 """Git fixtures and checks. Each repo gets a local identity and unsigned commits."""
 
+import shlex
+
 from pytest_bdd import given, parsers, then, when
 from support import TYPES
 
@@ -73,3 +75,32 @@ def _(world, needle):
 @then(P("git tag {tag:q} exists"))
 def _(world, tag):
     assert world.git("rev-parse", "--verify", f"refs/tags/{tag}")
+
+
+@given(P("file {rel:q} is staged in git"))
+def _(world, rel):
+    world.git("add", "--", rel)
+
+
+@then(P("git latest commit does not include {rel:q}"))
+def _(world, rel):
+    files = world.git("show", "--name-only", "--format=", "HEAD").split()
+    assert rel not in files, files
+
+
+@then(P("git still has {rel:q} staged"))
+def _(world, rel):
+    staged = world.git("diff", "--cached", "--name-only").split()
+    assert rel in staged, staged
+
+
+@then("git has nothing staged")
+def _(world):
+    staged = world.git("diff", "--cached", "--name-only")
+    assert staged == "", staged
+
+
+@given(P("I run git {args:q}"))
+@when(P("I run git {args:q}"))
+def _(world, args):
+    world.git(*shlex.split(args))

@@ -144,8 +144,19 @@ impl ParseError {
     }
 }
 
+/// UTF-8 byte order mark that some Windows editors write at the start of a file.
+pub const UTF8_BOM: char = '\u{feff}';
+
+/// Returns `content` without a leading UTF-8 BOM.
+pub fn strip_bom(content: &str) -> &str {
+    content.strip_prefix(UTF8_BOM).unwrap_or(content)
+}
+
 /// Parses an in-memory ADR Markdown document, auto-detecting Format v2 vs Format v1.
+///
+/// A leading UTF-8 BOM is ignored.
 pub fn parse_adr_str(content: &str, file_path: &str) -> Result<AdrRecord, ParseError> {
+    let content = strip_bom(content);
     if has_frontmatter_prefix(content) {
         parse_v2_record(content, file_path)
     } else {
@@ -170,8 +181,27 @@ pub fn parse_adr_file(repo_root: &Path, path: &Path) -> Result<AdrRecord, ParseE
     parse_adr_str(&raw, &rel)
 }
 
+/// Returns `true` for non-ADR helper files kept next to records: `index.md`, `README.md`,
+/// `TOC.md`, and un-numbered `*template*.md` files (`template.md`, `adr-template.md`).
+/// A numbered or `XXXX-` record is never a helper, whatever its slug says.
+fn is_helper_file(path: &Path, lower_name: &str) -> bool {
+    if matches!(lower_name, "index.md" | "readme.md" | "toc.md") {
+        return true;
+    }
+    let (numeric_id, is_draft_xxxx, _) = parse_filename_identity(path);
+    let stem = lower_name.strip_suffix(".md").unwrap_or(lower_name);
+    // Only names that *are* a template (`template`, `adr-template`, `template_madr`), not a
+    // record that mentions templates (`use-templates-for-x`).
+    let is_template_name = stem == "template"
+        || stem.ends_with("-template")
+        || stem.ends_with("_template")
+        || stem.starts_with("template-")
+        || stem.starts_with("template_");
+    numeric_id.is_none() && !is_draft_xxxx && is_template_name
+}
+
 /// Lists sorted ADR `*.md` paths inside `records_dir`, skipping non-ADR helper files
-/// (`index.md`, `README.md`, and `template.md`).
+/// (see `is_helper_file`).
 ///
 /// Returns an empty `Vec` when `records_dir` does not exist yet.
 pub fn discover_adr_files(records_dir: &Path) -> Result<Vec<PathBuf>, std::io::Error> {
@@ -200,7 +230,7 @@ pub fn discover_adr_files(records_dir: &Path) -> Result<Vec<PathBuf>, std::io::E
             .and_then(|n| n.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        if matches!(name.as_str(), "index.md" | "readme.md" | "template.md") {
+        if is_helper_file(&canonical_entry, &name) {
             continue;
         }
         files.push(canonical_entry);
@@ -332,6 +362,80 @@ pub fn resolve_adr_target(
 
 #[cfg(test)]
 mod tests {
+    // Issue #80: a UTF-8 BOM must not change format detection.
+    #[test]
+    fn bom_prefixed_records_parse_in_both_formats() {
+        let v1 = "\u{feff}# BOM Title\r\n\r\n* Status: accepted\r\n* Date: 2020-01-01\r\n";
+        let rec = parse_adr_str(v1, "docs/adr/0004-bom-title.md").expect("v1");
+        assert_eq!(rec.title, "BOM Title");
+        let v2 = "\u{feff}---\nstatus: accepted\ndate: 2020-01-01\n---\n\n# BOM Two\n";
+        let rec = parse_adr_str(v2, "docs/adr/0005-bom-two.md").expect("v2");
+        assert_eq!(
+            rec.format_version,
+            crate::models::FormatVersion::V2Frontmatter
+        );
+    }
+
+    // Issue #147: MADR 3/4 status spellings normalize like Format v1.
+    #[test]
+    fn v2_status_spellings_normalize() {
+        let doc = |status: &str| format!("---\nstatus: {status}\ndate: 2020-01-01\n---\n\n# T\n");
+        let rec = parse_adr_str(&doc("Accepted"), "docs/adr/0001-t.md").expect("cap");
+        assert_eq!(rec.frontmatter.status, crate::models::AdrStatus::Accepted);
+        let rec = parse_adr_str(&doc("superseded by 0003"), "docs/adr/0001-t.md").expect("sup");
+        assert_eq!(rec.frontmatter.superseded_by.as_deref(), Some("0003"));
+        let rec = parse_adr_str(&doc("'deprecated: too slow'"), "docs/adr/0001-t.md").expect("dep");
+        assert_eq!(
+            rec.frontmatter.deprecation_reason.as_deref(),
+            Some("too slow")
+        );
+        let err = parse_adr_str(&doc("maybe"), "docs/adr/0001-t.md").expect_err("bad");
+        assert!(err.to_string().contains("maybe"), "{err}");
+        let null_link =
+            "---\nstatus: superseded by 0003\nsuperseded_by: null\ndate: 2020-01-01\n---\n\n# T\n";
+        let rec = parse_adr_str(null_link, "docs/adr/0001-t.md").expect("null");
+        assert_eq!(rec.frontmatter.superseded_by.as_deref(), Some("0003"));
+        let rec = parse_adr_str(&doc("superseded by 0003"), "docs/adr/0001-t.md").expect("sup");
+        let link = rec
+            .links
+            .iter()
+            .find(|l| l.target_numeric_id == "0003")
+            .expect("link");
+        assert_eq!(
+            link.line_number, 2,
+            "inferred link points at the status line"
+        );
+    }
+
+    // Issue #145: helper files are skipped, numbered records never are.
+    #[test]
+    fn helper_files_are_skipped_but_numbered_records_are_not() {
+        let dir = tempfile::TempDir::new().expect("tmp");
+        for name in [
+            "adr-template.md",
+            "TOC.md",
+            "template.md",
+            "0012-adopt-template-engine.md",
+            "XXXX-template-pack.md",
+            "use-templates-for-reports.md",
+        ] {
+            fs::write(dir.path().join(name), "x").expect("write");
+        }
+        let names: Vec<String> = discover_adr_files(dir.path())
+            .expect("discover")
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "0012-adopt-template-engine.md",
+                "XXXX-template-pack.md",
+                "use-templates-for-reports.md"
+            ]
+        );
+    }
+
     use super::*;
     use crate::models::{AdrStatus, FormatVersion};
     use proptest::prelude::*;

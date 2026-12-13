@@ -129,3 +129,24 @@ The binary MUST embed `madr-2` (MADR 2.1.2 full), `madr-3` (MADR 3.0.0), `madr-4
 #### Scenario: Record before the first template ADR
 - **WHEN** `0002` predates the first template ADR `0010` and declares `archetype: security-waiver`
 - **THEN** `adrkeep audit` validates `0002` against `security-waiver`, not the template named by `0010`
+
+### Requirement: Slug drift ignores numbered H1 prefixes
+`ADR002` slug drift and `sync` MUST treat a filename slug as matching when it equals the title slug with or without a leading `ADR-NNNN:` or `N.` prefix, and `sync` SHALL rename toward the unprefixed slug.
+
+#### Scenario: Prefixed H1 is not drift
+- **WHEN** `0001-use-x.md` has `# ADR-0001: Use X` and `0002-use-y.md` has `# 2. Use Y`
+- **THEN** `adrkeep audit` reports no `ADR002` and `adrkeep sync` renames nothing
+
+### Requirement: MADR 2 one-sided supersession
+`ADR009` MUST NOT report asymmetry when the successor is a Format v1 record without a `Supersedes` back-link, matching pyadr; a Format v2 successor MUST still list the old record in `supersedes`.
+
+#### Scenario: pyadr-style supersession passes
+- **WHEN** v1 `0001` has `* Status: superseded by [ADR-0002](0002-new-way.md)` and v1 `0002` has no back-link
+- **THEN** `adrkeep audit` and `pyadr check-adr-repo` exit `0`
+
+### Requirement: affects globs see dot-directories
+`ADR010` and `ADR011` scanning MUST include dot-files and dot-directories (such as `.github/`) that are not ignored by `.gitignore`, skipping only `.git`.
+
+#### Scenario: Workflow file under .github
+- **WHEN** an accepted ADR has `affects: [".github/workflows/ci.yml"]` and the file exists
+- **THEN** `adrkeep audit --deny-warnings` exits `0` with no `ADR010`

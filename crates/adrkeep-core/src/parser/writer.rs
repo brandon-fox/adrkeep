@@ -16,7 +16,7 @@ use crate::models::{AdrFrontmatter, AdrStatus, FormatVersion};
 use super::frontmatter_v2::{has_frontmatter_prefix, split_frontmatter};
 use super::lines::is_valid_iso_date;
 use super::markdown::parse_markdown_body;
-use super::{parse_adr_str, ParseError};
+use super::{parse_adr_str, strip_bom, ParseError, UTF8_BOM};
 
 /// Declarative metadata/title patch applied by lifecycle transitions (`accept`,
 /// `reject`, `deprecate`, `supersede`).
@@ -206,7 +206,9 @@ fn patch_v2(raw: &str, patch: &MutationPatch) -> Result<String, ParseError> {
     };
     // Validate against the typed model, but mutate the raw mapping so fields the
     // model doesn't know about (archetype-specific keys) survive the write.
-    let _: AdrFrontmatter = serde_yaml::from_str(split.yaml_slice).map_err(invalid_yaml)?;
+    // Same normalization as the parser, so `status: Accepted` or `approved` stays writable.
+    let _: AdrFrontmatter =
+        crate::parser::frontmatter_v2::deserialize_frontmatter(&split, "<memory>")?;
     let mut fm: serde_yaml::Mapping =
         serde_yaml::from_str(split.yaml_slice).map_err(invalid_yaml)?;
     let set = |fm: &mut serde_yaml::Mapping, key: &str, value: &str| {
@@ -272,16 +274,27 @@ fn patch_v2(raw: &str, patch: &MutationPatch) -> Result<String, ParseError> {
     Ok(format!("---{eol}{yaml}---{eol}{body}"))
 }
 
-/// Applies `patch` to `raw` in memory while preserving its original [`FormatVersion`].
+/// Re-applies a leading UTF-8 BOM when `original` had one, so writers keep the file's encoding.
+fn keep_bom(original: &str, rewritten: String) -> String {
+    if original.starts_with(UTF8_BOM) {
+        format!("{UTF8_BOM}{rewritten}")
+    } else {
+        rewritten
+    }
+}
+
+/// Applies `patch` to `raw` in memory while preserving its original [`FormatVersion`] and any BOM.
 pub fn apply_patch(
     raw: &str,
     format: FormatVersion,
     patch: &MutationPatch,
 ) -> Result<String, ParseError> {
-    match format {
-        FormatVersion::V1Madr2 => Ok(patch_v1(raw, patch)),
-        FormatVersion::V2Frontmatter => patch_v2(raw, patch),
-    }
+    let body = strip_bom(raw);
+    let patched = match format {
+        FormatVersion::V1Madr2 => patch_v1(body, patch),
+        FormatVersion::V2Frontmatter => patch_v2(body, patch)?,
+    };
+    Ok(keep_bom(raw, patched))
 }
 
 /// Converts a legacy Format v1 (`MADR 2.1.2`) ADR into Format v2 YAML frontmatter.
@@ -290,9 +303,14 @@ pub fn apply_patch(
 /// strips those header bullets below `# <Title>`, and preserves the prose body verbatim.
 /// Already-v2 documents are returned unchanged.
 pub fn migrate_v1_to_v2(raw: &str, file_path: &str) -> Result<String, ParseError> {
-    if has_frontmatter_prefix(raw) {
+    if has_frontmatter_prefix(strip_bom(raw)) {
         return Ok(raw.to_string());
     }
+    let migrated = migrate_v1_body(strip_bom(raw), file_path)?;
+    Ok(keep_bom(raw, migrated))
+}
+
+fn migrate_v1_body(raw: &str, file_path: &str) -> Result<String, ParseError> {
     let rec = parse_adr_str(raw, file_path)?;
     let mut fm = rec.frontmatter;
     if fm.archetype == "legacy-madr2" {
@@ -340,16 +358,86 @@ pub fn migrate_v1_to_v2(raw: &str, file_path: &str) -> Result<String, ParseError
     Ok(format!("---{eol}{yaml}---{eol}{eol}{body}"))
 }
 
+/// Picks the permissions a rewritten file should keep: those of `like` (the file whose content
+/// moves to `target`, e.g. a renamed draft or one side of a sync swap) when it exists, else
+/// those of `target`. A read-only reference file or destination is refused rather than
+/// silently replaced.
+fn reference_permissions(
+    target: &Path,
+    like: Option<&Path>,
+) -> Result<Option<std::fs::Permissions>, std::io::Error> {
+    let refuse = |path: &Path| {
+        std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!("refusing to replace read-only file '{}'", path.display()),
+        )
+    };
+    if target.exists() && std::fs::metadata(target)?.permissions().readonly() {
+        return Err(refuse(target));
+    }
+    let reference = like
+        .filter(|p| p.exists())
+        .or_else(|| target.exists().then_some(target));
+    let Some(path) = reference else {
+        return Ok(None);
+    };
+    let perms = std::fs::metadata(path)?.permissions();
+    if perms.readonly() {
+        return Err(refuse(path));
+    }
+    Ok(Some(perms))
+}
+
 /// Stages `content` into a flushed [`NamedTempFile`] inside `target`'s parent directory.
 ///
 /// Creating the temp file in the same directory guarantees `persist()` executes
-/// an atomic same-filesystem `rename` without `EXDEV` cross-device errors.
-pub fn stage_temp_file(target: &Path, content: &str) -> Result<NamedTempFile, std::io::Error> {
+/// an atomic same-filesystem `rename` without `EXDEV` cross-device errors. The content is
+/// written while the temp file is private (owner read/write only). Its final permissions,
+/// applied before it is returned, are those of `like` or `target` when one exists, and
+/// otherwise the platform default for a newly created file (on Unix, what the umask allows).
+pub fn stage_temp_file_like(
+    target: &Path,
+    like: Option<&Path>,
+    content: &str,
+) -> Result<NamedTempFile, std::io::Error> {
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
-    let mut tmp = NamedTempFile::new_in(parent)?;
+    let reference = reference_permissions(target, like)?;
+    // Open the temp file the way any new file is created, so its initial mode is the
+    // platform default; remember it, then make the file private until it is complete.
+    let mut tmp = tempfile::Builder::new().make_in(parent, |path| {
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(path)
+    })?;
+    let final_perms = match reference {
+        Some(perms) => perms,
+        None => tmp.as_file().metadata()?.permissions(),
+    };
+    set_private(tmp.path())?;
     tmp.write_all(content.as_bytes())?;
     tmp.flush()?;
+    std::fs::set_permissions(tmp.path(), final_perms)?;
     Ok(tmp)
+}
+
+/// Restricts `path` to owner read/write while it is being written.
+#[cfg(unix)]
+fn set_private(path: &Path) -> Result<(), std::io::Error> {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+}
+
+/// Non-Unix platforms have no group/other bits to restrict.
+#[cfg(not(unix))]
+fn set_private(_path: &Path) -> Result<(), std::io::Error> {
+    Ok(())
+}
+
+/// [`stage_temp_file_like`] keeping `target`'s own permissions.
+pub fn stage_temp_file(target: &Path, content: &str) -> Result<NamedTempFile, std::io::Error> {
+    stage_temp_file_like(target, None, content)
 }
 
 /// Atomically writes `content` to `target` via [`stage_temp_file`] + `persist`.
@@ -359,11 +447,69 @@ pub fn atomic_write_str(target: &Path, content: &str) -> Result<(), std::io::Err
     Ok(())
 }
 
+/// Atomically creates `target`, which must not exist yet, with the permissions of `like`.
+///
+/// Uses `persist_noclobber`, so a file that appears between a caller's existence check and
+/// this write is never overwritten (`ErrorKind::AlreadyExists`).
+pub fn atomic_create_str_like(
+    target: &Path,
+    like: Option<&Path>,
+    content: &str,
+) -> Result<(), std::io::Error> {
+    let tmp = stage_temp_file_like(target, like, content)?;
+    tmp.persist_noclobber(target).map_err(|err| err.error)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::parser::parse_adr_str;
     use tempfile::TempDir;
+
+    #[cfg(unix)]
+    fn mode_of(path: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::metadata(path).expect("meta").permissions().mode() & 0o777
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn staged_file_takes_source_mode_over_destination_mode() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = TempDir::new().expect("tmp");
+        let (src, dest) = (dir.path().join("a.md"), dir.path().join("b.md"));
+        std::fs::write(&src, "a").expect("src");
+        std::fs::write(&dest, "b").expect("dest");
+        std::fs::set_permissions(&src, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+        let tmp = stage_temp_file_like(&dest, Some(&src), "x").expect("stage");
+        assert_eq!(mode_of(tmp.path()), 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn new_file_gets_the_default_mode_of_a_freshly_created_file() {
+        let dir = TempDir::new().expect("tmp");
+        let reference = dir.path().join("reference");
+        std::fs::write(&reference, "").expect("reference");
+        let target = dir.path().join("new.md");
+        atomic_create_str_like(&target, None, "x").expect("create");
+        assert_eq!(mode_of(&target), mode_of(&reference));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_only_destination_is_refused_even_with_a_source() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = TempDir::new().expect("tmp");
+        let (src, dest) = (dir.path().join("a.md"), dir.path().join("b.md"));
+        std::fs::write(&src, "a").expect("src");
+        std::fs::write(&dest, "b").expect("dest");
+        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o444)).expect("chmod");
+        let err = stage_temp_file_like(&dest, Some(&src), "x").expect_err("read-only");
+        assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
+    }
 
     #[test]
     fn format_preserving_v1_patch_leaves_body_untouched() {

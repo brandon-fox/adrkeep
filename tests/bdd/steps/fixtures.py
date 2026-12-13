@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pytest_bdd import given, parsers, when
+from pytest_bdd import given, parsers, then, when
 from support import TYPES, World
 
 
@@ -57,6 +57,42 @@ def _(world, name, docstring):
 @given(P("file {name:q} containing:"))
 def _(world, name, docstring):
     world.write(name, docstring)
+
+
+@given(P("file {name:q} with frontmatter nested {depth:d} levels deep"))
+def _(world, name, depth):
+    nest = "[" * depth + "]" * depth
+    world.write(name, f"---\nstatus: accepted\ndate: 2020-01-01\nx: {nest}\n---\n\n# Deep\n")
+
+
+@given(P("file {name:q} with frontmatter nested {depth:d} levels deep behind quoted closers"))
+def _(world, name, depth):
+    nest = '["]", ' * depth + "1" + "]" * depth
+    world.write(name, f"---\nstatus: accepted\ndate: 2020-01-01\nx: {nest}\n---\n\n# Deep\n")
+
+
+@given(P("file {name:q} with {count:d} brackets inside a quoted value and a comment"))
+def _(world, name, count):
+    text = "[" * count
+    world.write(
+        name,
+        f"---\nstatus: accepted\ndate: 2020-01-01\nx: '{text}'\ny: \"{text}\"  # {text}\n---\n\n# Brackets\n",
+    )
+
+
+@given(P("file {name:q} containing escapes:"))
+def _(world, name, docstring):
+    world.write(name, docstring.encode("utf-8").decode("unicode_escape"))
+
+
+@given(P("file {name:q} with a UTF-8 BOM containing:"))
+def _(world, name, docstring):
+    world.write(name, "\ufeff" + docstring.removeprefix("\n"))
+
+
+@then(P("file {name:q} still starts with a UTF-8 BOM"))
+def _(world, name):
+    assert (world.repo / name).read_bytes().startswith(b"\xef\xbb\xbf"), name
 
 
 @given(P("a file {name:q} with contents:"))

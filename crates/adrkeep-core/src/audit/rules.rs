@@ -14,7 +14,7 @@ use crate::models::{AdrRecord, AdrStatus, AuditFinding, AuditSeverity, FormatVer
 use crate::parser::frontmatter_v2::{
     find_yaml_key_line, has_frontmatter_prefix, split_frontmatter,
 };
-use crate::slug::slugify;
+use crate::slug::{slug_matches_title, title_slug};
 use crate::templates::schema::FieldType;
 use crate::templates::{resolve_archetype, ResolvedArchetype};
 
@@ -30,6 +30,10 @@ pub(crate) struct ParsedAuditDoc {
 
 impl ParsedAuditDoc {
     pub(crate) fn from_raw(record: AdrRecord, raw: String) -> Self {
+        let raw = match raw.strip_prefix(crate::parser::UTF8_BOM) {
+            Some(rest) => rest.to_string(),
+            None => raw,
+        };
         let mut yaml_slice = String::new();
         let mut yaml_start_line = 1usize;
         let mut yaml_end_line = 0usize;
@@ -191,8 +195,8 @@ pub(crate) fn check_adr002(
     }
 
     if check_slug_drift && (rec.numeric_id.is_some() || rec.is_draft_xxxx) {
-        let expected_slug = slugify(&rec.title);
-        if !expected_slug.is_empty() && rec.slug != expected_slug {
+        let expected_slug = title_slug(&rec.title);
+        if !expected_slug.is_empty() && !slug_matches_title(&rec.slug, &rec.title) {
             let grandfathered = is_record_grandfathered(rec, cfg);
             out.push(finding(
                 "ADR002",
@@ -554,8 +558,12 @@ pub(crate) fn check_supersession_links(docs: &[ParsedAuditDoc], out: &mut Vec<Au
                     "Point superseded_by to an existing numbered ADR.",
                 )),
                 Some(succ) => {
+                    // MADR 2.1.2 (pyadr) records supersession only on the old record, so a
+                    // Format v1 successor without a back-link is valid; v2 stays symmetric.
+                    let successor_is_v1 = succ.record.format_version == FormatVersion::V1Madr2;
                     if let Some(ref cur_id) = rec.numeric_id {
-                        if !succ.record.frontmatter.supersedes.contains(cur_id) {
+                        if !successor_is_v1 && !succ.record.frontmatter.supersedes.contains(cur_id)
+                        {
                             out.push(finding(
                                 "ADR009",
                                 AuditSeverity::Error,
