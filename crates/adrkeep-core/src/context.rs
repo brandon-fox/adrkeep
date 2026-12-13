@@ -862,7 +862,7 @@ mod tests {
             None,
         )
         .expect("propose 3");
-        supersede_adr(dir.path(), &cfg, "0001", "XXXX-idempotency-keys", true)
+        supersede_adr(dir.path(), &cfg, "0002", "XXXX-idempotency-keys", true)
             .expect("supersede 1->3");
 
         propose_adr(
@@ -883,7 +883,7 @@ mod tests {
             AdrStatus::Accepted,
         )
         .expect("accept 4");
-        deprecate_adr(dir.path(), &cfg, "0004", Some("replaced by platform cache"))
+        deprecate_adr(dir.path(), &cfg, "0005", Some("replaced by platform cache"))
             .expect("deprecate 4");
 
         let bundle = resolve_context(
@@ -904,13 +904,13 @@ mod tests {
             .collect();
         let dnf_ids: Vec<&str> = bundle.do_not_follow.iter().map(|n| n.id.as_str()).collect();
 
-        assert!(active_ids.contains(&"0003"), "successor should surface");
-        assert!(!active_ids.contains(&"0001"));
+        assert!(active_ids.contains(&"0004"), "successor should surface");
         assert!(!active_ids.contains(&"0002"));
-        assert!(!active_ids.contains(&"0004"));
-        assert!(dnf_ids.contains(&"0001"));
+        assert!(!active_ids.contains(&"0003"));
+        assert!(!active_ids.contains(&"0005"));
         assert!(dnf_ids.contains(&"0002"));
-        assert!(dnf_ids.contains(&"0004"));
+        assert!(dnf_ids.contains(&"0003"));
+        assert!(dnf_ids.contains(&"0005"));
         assert!(bundle.token_estimate <= bundle.token_budget);
     }
 
@@ -974,7 +974,7 @@ mod tests {
         fs::create_dir_all(dir.path().join("src")).expect("mkdir");
         fs::write(
             dir.path().join("src/ledger.rs"),
-            "// Per ADR-0001 keep cents integer\npub fn sum() -> i64 { 0 }\n",
+            "// Per ADR-0002 keep cents integer\npub fn sum() -> i64 { 0 }\n",
         )
         .expect("write");
 
@@ -997,7 +997,7 @@ mod tests {
         let hits =
             search_adrs(dir.path(), &cfg, "Ledger", Some(AdrStatus::Accepted)).expect("search");
         assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].id, "0001");
+        assert_eq!(hits[0].id, "0002");
     }
 
     proptest! {

@@ -9,7 +9,7 @@ Feature: Audit gate tells the truth
     When I invoke the "adrkeep" entrypoint with args "config set id_strategy sequential"
     And I invoke the "adrkeep" entrypoint with args "propose 'Seq one' --json"
     Then the command exits with code 0
-    And file "docs/adr/0001-seq-one.md" exists
+    And file "docs/adr/0002-seq-one.md" exists
     When I invoke the "adrkeep" entrypoint with args "audit --format json"
     Then the command exits with code 0
     When I invoke the "adrkeep" entrypoint with args "audit --pre-merge --format json"

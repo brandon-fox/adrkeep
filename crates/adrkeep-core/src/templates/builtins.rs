@@ -107,6 +107,34 @@ archetype: {{ archetype }}
 {{ consequences }}
 ";
 
+const TPL_TEMPLATE_DECISION: &str = "\
+---
+status: {{ status }}
+date: {{ date }}
+archetype: {{ archetype }}
+decides: template
+template: {{ template }}
+{% if owners %}owners:
+{% for o in owners %}  - {{ o | tojson }}
+{% endfor %}{% endif %}{% if tags %}tags:
+{% for t in tags %}  - {{ t | tojson }}
+{% endfor %}{% endif %}---
+
+# {{ title }}
+
+## Context
+
+{{ context }}
+
+## Decision
+
+{{ decision }}
+
+## Consequences
+
+{{ consequences }}
+";
+
 // Unfilled MADR skeleton tokens: a record that still carries one is an unproven gap.
 const MADR_PLACEHOLDERS: &[&str] = &[
     "{short title",
@@ -486,6 +514,17 @@ pub fn all_builtins() -> Vec<BuiltinArchetype> {
                 None,
                 Vec::new(),
                 vendor_sections,
+            ),
+        },
+        BuiltinArchetype {
+            name: "template-decision",
+            format: FormatVersion::V2Frontmatter,
+            template_j2: TPL_TEMPLATE_DECISION,
+            schema: schema_with(
+                "Records the ADR template in force (decides: template)",
+                None,
+                vec![fm("template", FieldType::String, None)],
+                std_sections(),
             ),
         },
         BuiltinArchetype {
