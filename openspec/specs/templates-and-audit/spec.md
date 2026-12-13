@@ -92,3 +92,10 @@ The binary MUST embed `madr-2` (MADR 2.1.2 full), `madr-3` (MADR 3.0.0), `madr-4
 #### Scenario: Missing records directory fails the gate
 - **WHEN** `.adr.toml` sets `records_dir = "docs/adr"`, the folder does not exist, and `adrkeep audit --pre-merge --format json` runs
 - **THEN** it exits `2` with diagnostic `CONFIG_ERROR`, while `adrkeep audit --compat-pyadr` exits `0`
+
+### Requirement: Slug drift ignores numbered H1 prefixes
+`ADR002` slug drift and `sync` MUST treat a filename slug as matching when it equals the title slug with or without a leading `ADR-NNNN:` or `N.` prefix, and `sync` SHALL rename toward the unprefixed slug.
+
+#### Scenario: Prefixed H1 is not drift
+- **WHEN** `0001-use-x.md` has `# ADR-0001: Use X` and `0002-use-y.md` has `# 2. Use Y`
+- **THEN** `adrkeep audit` reports no `ADR002` and `adrkeep sync` renames nothing

@@ -1220,7 +1220,11 @@ pub fn sync_filenames_for(
         } else {
             continue;
         };
-        let slug = slugify(&rec.title);
+        let slug = if crate::slug::slug_matches_title(&rec.slug, &rec.title) {
+            rec.slug.clone()
+        } else {
+            crate::slug::title_slug(&rec.title)
+        };
         if slug.is_empty() {
             return Err(LifecycleError::InvalidInput {
                 message: format!(
