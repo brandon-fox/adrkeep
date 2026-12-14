@@ -1,8 +1,12 @@
 """#107: CHANGELOG commit links are checked against git history, not over HTTP."""
 
+import contextlib
+import io
+import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -76,6 +80,15 @@ class UnreleasedCompare(unittest.TestCase):
 
     def test_reads_the_release_please_manifest(self):
         self.assertEqual(urc.MANIFEST, ROOT / ".release-please-manifest.json")
+
+    def test_main_prints_the_pattern_only_while_the_tag_is_missing(self):
+        version = json.loads(urc.MANIFEST.read_text(encoding="utf-8"))["."]
+        for tags, expected in ((f"v{version}\n", ""), ("", urc.unreleased_pattern(version, []) + "\n")):
+            with self.subTest(tags=tags), mock.patch("sys.stdin", io.StringIO(tags)):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(urc.main(), 0)
+                self.assertEqual(out.getvalue(), expected)
 
 
 if __name__ == "__main__":
