@@ -6,6 +6,7 @@
 
 - `init --agents` creates `GEMINI.md` containing `@./AGENTS.md`, or appends that import once to an existing `GEMINI.md` that does not already import `AGENTS.md`.
 - `init --agents` merges `mcpServers.adrkeep` into `.gemini/settings.json`, preserving other keys, with the `.mcp.json` idempotence rules.
+- `init --agents` appends `@AGENTS.md` once to an existing `CLAUDE.md`, because Claude Code reads `AGENTS.md` natively only when no `CLAUDE.md` exists. A missing `CLAUDE.md` is not created.
 - The managed `AGENTS.md` block names the four skills and tells tools that do not load `.agents/skills/` (Claude Code) to read the matching `SKILL.md`. No second copy under `.claude/skills/`.
 
 ## Impact

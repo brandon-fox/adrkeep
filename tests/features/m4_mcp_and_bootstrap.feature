@@ -79,6 +79,17 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
     Then the command succeeds with exit code 0
     And the JSON file ".gemini/settings.json" has server "existing-tool" and server "adrkeep"
 
+  Scenario: adrkeep init --agents imports AGENTS.md into an existing CLAUDE.md
+    Given an empty git repository
+    And a file "CLAUDE.md" with contents:
+      """
+      # Team rules
+      """
+    When I run "adrkeep init --agents --json"
+    Then the command succeeds with exit code 0
+    And the file "CLAUDE.md" contains "# Team rules"
+    And the file "CLAUDE.md" contains "@AGENTS.md"
+
   Scenario: adrkeep mcp exposes live resources, prompts, and adr_search with zero network
     Given an empty git repository
     And an accepted ADR "0001" titled "Zero Dependency Python Wrapper" affecting "python/**"

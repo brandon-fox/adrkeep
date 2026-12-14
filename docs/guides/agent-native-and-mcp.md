@@ -120,10 +120,10 @@ Each agent tool reads a different subset of these files, so `init --agents` writ
 | Tool | Instructions | Skills | MCP server |
 | --- | --- | --- | --- |
 | Tools that read `AGENTS.md` and `.agents/skills/` (such as Codex) | `AGENTS.md` | `.agents/skills/` | `.mcp.json` |
-| Claude Code | `AGENTS.md` (read natively) | not loaded from `.agents/`; the managed `AGENTS.md` block names each `SKILL.md` to read | `.mcp.json` |
+| Claude Code | `AGENTS.md` (read natively when there is no `CLAUDE.md`; an existing `CLAUDE.md` gains `@AGENTS.md`) | not loaded from `.agents/`; the managed `AGENTS.md` block names each `SKILL.md` to read | `.mcp.json` |
 | Gemini CLI | `GEMINI.md`, which imports `@./AGENTS.md` | `.agents/skills/` | `.gemini/settings.json` |
 
-An existing `GEMINI.md` gains the import once and is otherwise left alone; `.gemini/settings.json` keeps its other keys and servers.
+An existing `GEMINI.md` or `CLAUDE.md` gains the import once and is otherwise left alone; `.gemini/settings.json` keeps its other keys and servers.
 
 `AGENTS.md` updates replace only the bounded `<!-- adrkeep:agents:start -->` … `<!-- adrkeep:agents:end -->` block, leaving custom repository rules intact.
 
