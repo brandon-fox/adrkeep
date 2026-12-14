@@ -66,7 +66,7 @@ scan_code_refs = true
 | :--- | :--- | :--- | :--- |
 | `records_dir` | string | `"docs/adr"` | Repository-relative folder storing ADR Markdown files (INI alias: `records-dir`). |
 | `id_strategy` | string | `"draft-xxxx"` | `"draft-xxxx"` writes `XXXX-<slug>.md` drafts until promotion; `"sequential"` assigns `NNNN-<slug>.md` immediately. |
-| `default_archetype` | string | `"default"` | Fallback archetype used by `adrkeep propose` when `--type` is omitted (Format v1 repos auto-select `"legacy-madr2"`). v0.1 supports `default` and `legacy-madr2`. |
+| `default_archetype` | string | `"default"` | Fallback archetype used by `adrkeep propose` when `--type` is omitted (Format v1 repos auto-select `"legacy-madr2"`). v0.1 supports `default` and `legacy-madr2`; `adrkeep init --template <name>` sets it, and the experimental MADR archetypes are listed in [Templates](../guides/templates-and-archetypes.md). |
 | `base_branch` | string | `"main"` | Base git ref used when `git-adr` creates `adr/propose-<slug>` branches. |
 | `audit.enforce_strict_after_id` | integer? | `None` | Marks `ADR002` (slug drift), `ADR004`, `ADR005`, and `ADR010` findings as `is_grandfathered = true` when `numeric_id <= limit`. |
 | `audit.enforce_strict_after_date` | string? | `None` | Marks the same strict rules as grandfathered when `date <= enforce_strict_after_date` (`YYYY-MM-DD`). |

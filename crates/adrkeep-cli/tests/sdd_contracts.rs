@@ -140,7 +140,7 @@ fn capabilities_json_conforms_to_envelope_and_capabilities_schemas() {
     let rules = envelope["data"]["audit_rules"]
         .as_array()
         .expect("rules array");
-    assert_eq!(rules.len(), 11);
+    assert_eq!(rules.len(), 15);
     for rule in rules {
         let id = rule["rule_id"].as_str().expect("rule_id");
         assert!(id.starts_with("ADR") && id.len() == 6);
@@ -235,7 +235,7 @@ fn lifecycle_commands_conform_to_envelope_and_lifecycle_result_schemas() {
             "--repo-root",
             root,
             "supersede",
-            "0001",
+            "0002",
             "XXXX-use-wal-mode",
             "--accept",
             "--json",
@@ -263,6 +263,36 @@ fn lifecycle_commands_conform_to_envelope_and_lifecycle_result_schemas() {
             );
         }
     }
+
+    let graph_schema = load_schema("graph.schema.json");
+    let (served_ok, served) = run_adr_json(&["schema", "graph", "--json"]);
+    assert!(served_ok);
+    assert_eq!(
+        served["data"], graph_schema,
+        "`adrkeep schema graph` serves the file"
+    );
+    let (_, caps) = run_adr_json(&["--repo-root", root, "capabilities", "--json"]);
+    assert!(caps["data"]["commands"]
+        .as_array()
+        .expect("commands")
+        .iter()
+        .any(|c| c["name"] == "graph"));
+    let (ok, env) = run_adr_json(&["--repo-root", root, "graph", "--json"]);
+    assert!(ok, "graph failed: {env}");
+    validate_against_schema(&env, &envelope_schema, "$");
+    validate_against_schema(&env["data"], &graph_schema, "$.data");
+    assert!(env["data"]["edges"]
+        .as_array()
+        .expect("edges")
+        .iter()
+        .any(|e| e["relation"] == "supersedes" && e["to"] == "0002"));
+
+    let impact_schema = load_schema("impact.schema.json");
+    let (ok, env) = run_adr_json(&["--repo-root", root, "inspect", "0002", "--impact", "--json"]);
+    assert!(ok, "inspect --impact failed: {env}");
+    validate_against_schema(&env, &envelope_schema, "$");
+    validate_against_schema(&env["data"], &impact_schema, "$.data");
+    assert_eq!(env["data"]["governed_by"]["status"], "accepted");
 }
 
 #[test]
@@ -394,7 +424,7 @@ fn audit_and_sarif_outputs_conform_to_schemas_and_dogfood_repo_passes() {
             .as_array()
             .unwrap()
             .len(),
-        11
+        15
     );
 }
 
@@ -469,12 +499,12 @@ fn context_json_conforms_to_envelope_and_context_bundle_schemas_and_migrate_dry_
 
     let active = ctx_env["data"]["active_decisions"].as_array().unwrap();
     assert_eq!(active.len(), 1);
-    assert_eq!(active[0]["id"], "0001");
+    assert_eq!(active[0]["id"], "0002");
     assert_eq!(active[0]["status"], "accepted");
 
     let dnf = ctx_env["data"]["do_not_follow"].as_array().unwrap();
     assert_eq!(dnf.len(), 1);
-    assert_eq!(dnf[0]["id"], "0002");
+    assert_eq!(dnf[0]["id"], "0003");
     assert_eq!(dnf[0]["status"], "rejected");
 
     let legacy_path = dir.path().join("docs/adr/0099-legacy-v1.md");

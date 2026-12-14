@@ -57,6 +57,12 @@ def _(world, path, expected):
     assert actual is as_bool(expected), f"{path}: {actual!r} != {expected}"
 
 
+@then(P("JSON path {path:q} is null"))
+def _(world, path):
+    actual = json_at(world.last.json(), path)
+    assert actual is None, f"{path}: {actual!r} is not null"
+
+
 @then(P("JSON path {path:q} equals integer {expected:d}"))
 @then(P("the JSON path {path:q} is integer {expected:d}"))
 def _(world, path, expected):
@@ -86,6 +92,20 @@ def _(world, path, needle):
 def _(world, path, expected):
     actual = json_at(world.last.json(), path)
     assert expected in actual, f"{path}: {actual!r} lacks {expected!r}"
+
+
+@then(P("every entry in JSON array {path:q} has key {key:q}"))
+def _(world, path, key):
+    entries = json_at(world.last.json(), path)
+    missing = [e.get("name", e) for e in entries if key not in e]
+    assert entries and not missing, f"{path}: entries without {key!r}: {missing!r}"
+
+
+@then(P("the entry named {name:q} in JSON array {path:q} has {key:q} equal to {expected:q}"))
+def _(world, name, path, key, expected):
+    matches = [e for e in json_at(world.last.json(), path) if e.get("name") == name]
+    assert len(matches) == 1, f"{path}: expected one entry named {name!r}, got {matches!r}"
+    assert matches[0].get(key) == expected, f"{name}.{key}: {matches[0].get(key)!r} != {expected!r}"
 
 
 def ids_at(world, path: str) -> list[str]:
@@ -167,7 +187,7 @@ def _(world):
     assert doc["version"] == "2.1.0" and "sarif-2.1.0" in doc.get("$schema", "")
     assert len(doc["runs"]) == 1
     driver = doc["runs"][0]["tool"]["driver"]
-    assert driver["name"] == "adrkeep" and len(driver["rules"]) == 11
+    assert driver["name"] == "adrkeep" and len(driver["rules"]) == 15
     for res in doc["runs"][0]["results"]:
         assert isinstance(res["ruleId"], str)
         assert res["level"] in ("error", "warning", "note")

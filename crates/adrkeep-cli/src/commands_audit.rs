@@ -20,9 +20,10 @@ pub(crate) fn run_templates_list(ctx: CmdContext<'_>) -> ExitCode {
                 .max_ttl_days
                 .map(|d| format!(" | max_ttl={}d", d))
                 .unwrap_or_default();
+            let marker = if item.active { " (active)" } else { "" };
             println!(
-                "{:16} | {:10}{} | {}",
-                item.name, item.tier, ttl, item.summary
+                "{:16} | {:10}{} | {}{}",
+                item.name, item.tier, ttl, item.summary, marker
             );
         }
     }
@@ -75,6 +76,7 @@ pub(crate) struct AuditCliFlags<'a> {
     pub(crate) fix: bool,
     pub(crate) deny_warnings: bool,
     pub(crate) format: &'a str,
+    pub(crate) base: Option<&'a str>,
 }
 
 fn active_diagnostics(findings: &[adrkeep_core::models::AuditFinding]) -> Vec<Diagnostic> {
@@ -131,6 +133,7 @@ pub(crate) fn run_audit_cmd(
             mode,
             fix: flags.fix,
             today: None,
+            base: flags.base.map(str::to_string),
         },
     ) {
         Ok(r) => r,

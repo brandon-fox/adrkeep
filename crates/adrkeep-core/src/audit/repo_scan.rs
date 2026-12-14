@@ -48,7 +48,10 @@ fn is_source_file_for_citations(rel: &str, records_dir: &str) -> bool {
         || rel.starts_with("specs/")
         || rel.starts_with("schemas/")
         || rel == "README.md"
-        || rel == "CHANGELOG.md")
+        || rel == "CHANGELOG.md"
+        // adrkeep's own config files are not source code.
+        || rel == ".adr.toml"
+        || rel == ".adr")
 }
 
 fn is_citation_comment_line(line: &str) -> bool {
@@ -87,27 +90,57 @@ fn extract_adr_citations(line: &str) -> Vec<String> {
     ids
 }
 
+/// Yields `(1-based line, cited ID)` for every `ADR-NNNN` in a source comment of `text`,
+/// stopping Rust files at their inline `#[cfg(test)]` module so unit-test fixtures do not count.
+pub(crate) fn comment_citations(rel: &str, text: &str) -> Vec<(usize, String)> {
+    let is_rust = rel.ends_with(".rs");
+    let mut out = Vec::new();
+    for (idx, line) in text.lines().enumerate() {
+        if is_rust && line.trim() == "#[cfg(test)]" {
+            break;
+        }
+        if line.contains("ADR-") && is_citation_comment_line(line) {
+            out.extend(
+                extract_adr_citations(line)
+                    .into_iter()
+                    .map(|id| (idx + 1, id)),
+            );
+        }
+    }
+    out
+}
+
 fn scan_file_citations(
     rel: &str,
     text: &str,
     by_id: &BTreeMap<&str, &AdrRecord>,
     out: &mut Vec<AuditFinding>,
 ) {
-    let is_rust = rel.ends_with(".rs");
-    for (idx, line) in text.lines().enumerate() {
-        let trimmed = line.trim();
-        // Stop scanning Rust files once inline `#[cfg(test)]` modules start so
-        // synthetic unit-test fixtures are not flagged as production ADR citations.
-        if is_rust && trimmed == "#[cfg(test)]" {
-            break;
-        }
-        if !line.contains("ADR-") || !is_citation_comment_line(line) {
-            continue;
-        }
-        let line_num = idx + 1;
-        for id in extract_adr_citations(line) {
-            match by_id.get(id.as_str()) {
-                None => out.push(AuditFinding {
+    for (line_num, id) in comment_citations(rel, text) {
+        match by_id.get(id.as_str()) {
+            None => out.push(AuditFinding {
+                rule_id: "ADR011".to_string(),
+                severity: AuditSeverity::Warning,
+                file_path: rel.to_string(),
+                adr_id: Some(id.clone()),
+                line_start: line_num,
+                line_end: line_num,
+                is_grandfathered: false,
+                message: format!("Source comment cites missing ADR-{id}."),
+                remediation_hint: "Update or remove the stale ADR reference in source code."
+                    .to_string(),
+            }),
+            Some(rec)
+                if matches!(
+                    rec.frontmatter.status,
+                    AdrStatus::Rejected | AdrStatus::Deprecated | AdrStatus::Superseded
+                ) =>
+            {
+                let extra = match rec.frontmatter.superseded_by {
+                    Some(ref next) => format!(" (superseded by ADR-{next})"),
+                    None => String::new(),
+                };
+                out.push(AuditFinding {
                     rule_id: "ADR011".to_string(),
                     severity: AuditSeverity::Warning,
                     file_path: rel.to_string(),
@@ -115,40 +148,62 @@ fn scan_file_citations(
                     line_start: line_num,
                     line_end: line_num,
                     is_grandfathered: false,
-                    message: format!("Source comment cites missing ADR-{id}."),
-                    remediation_hint: "Update or remove the stale ADR reference in source code."
+                    message: format!(
+                        "Source comment cites {} ADR-{id}{extra}.",
+                        rec.frontmatter.status.as_str()
+                    ),
+                    remediation_hint: "Review source code against the superseding or active ADR."
                         .to_string(),
-                }),
-                Some(rec)
-                    if matches!(
-                        rec.frontmatter.status,
-                        AdrStatus::Rejected | AdrStatus::Deprecated | AdrStatus::Superseded
-                    ) =>
-                {
-                    let extra = match rec.frontmatter.superseded_by {
-                        Some(ref next) => format!(" (superseded by ADR-{next})"),
-                        None => String::new(),
-                    };
-                    out.push(AuditFinding {
-                        rule_id: "ADR011".to_string(),
-                        severity: AuditSeverity::Warning,
-                        file_path: rel.to_string(),
-                        adr_id: Some(id.clone()),
-                        line_start: line_num,
-                        line_end: line_num,
-                        is_grandfathered: false,
-                        message: format!(
-                            "Source comment cites {} ADR-{id}{extra}.",
-                            rec.frontmatter.status.as_str()
-                        ),
-                        remediation_hint:
-                            "Review source code against the superseding or active ADR.".to_string(),
-                    });
-                }
-                Some(_) => {}
+                });
             }
+            Some(_) => {}
         }
     }
+}
+
+/// Walks every repository file once, calling `on_file` with its entry and repo-relative path.
+/// Respects `.gitignore` / `.ignore` and skips `.git/`. Dot-files and dot-directories
+/// (`.github/`, `.pre-commit-config.yaml`) are real repository files, so `hidden(false)` keeps
+/// them visible to `affects` globs and citation scanning. Entries the walker cannot read go
+/// to `on_error` as `path: reason`.
+pub(crate) fn walk_repo_files(
+    repo_root: &Path,
+    mut on_file: impl FnMut(&ignore::DirEntry, &str),
+    mut on_error: impl FnMut(String),
+) {
+    let walker = WalkBuilder::new(repo_root)
+        .hidden(false)
+        .filter_entry(|entry| entry.file_name() != ".git")
+        .build();
+    for item in walker {
+        match item {
+            Ok(entry) if entry.file_type().is_some_and(|ft| ft.is_file()) => {
+                let rel = rel_path(repo_root, entry.path());
+                on_file(&entry, &rel);
+            }
+            Ok(_) => {}
+            Err(err) => on_error(err.to_string()),
+        }
+    }
+}
+
+/// Reads `rel` for citation scanning when it is a source file (not records, tests, specs or
+/// schemas) no larger than the scan cap and valid UTF-8.
+pub(crate) fn read_citation_source(
+    entry: &ignore::DirEntry,
+    rel: &str,
+    records_dir: &str,
+) -> Option<String> {
+    if !is_source_file_for_citations(rel, records_dir) {
+        return None;
+    }
+    if entry
+        .metadata()
+        .is_ok_and(|m| m.len() > MAX_CITATION_SCAN_BYTES)
+    {
+        return None;
+    }
+    fs::read_to_string(entry.path()).ok()
 }
 
 pub(crate) fn scan_repo_globs_and_citations(
@@ -178,38 +233,26 @@ pub(crate) fn scan_repo_globs_and_citations(
     let mut scanned_source_files = 0usize;
     let mut findings = Vec::new();
 
-    // Respect `.gitignore` / `.ignore` rules via `WalkBuilder` and skip `.git/`.
-    let walker = WalkBuilder::new(repo_root)
-        .filter_entry(|entry| entry.file_name() != ".git")
-        .build();
-
-    for entry in walker.flatten() {
-        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
-            continue;
-        }
-        let path = entry.path();
-        let rel = rel_path(repo_root, path);
-
-        for scope in &mut scopes {
-            if !scope.matched && scope.matcher.is_match(rel.as_str()) {
-                scope.matched = true;
-            }
-        }
-
-        if cfg.scan_code_refs && is_source_file_for_citations(&rel, &cfg.records_dir) {
-            if let Ok(meta) = entry.metadata() {
-                if meta.len() > MAX_CITATION_SCAN_BYTES {
-                    continue;
+    walk_repo_files(
+        repo_root,
+        |entry, rel| {
+            for scope in &mut scopes {
+                if !scope.matched && scope.matcher.is_match(rel) {
+                    scope.matched = true;
                 }
             }
-            if let Ok(text) = fs::read_to_string(path) {
+            if !cfg.scan_code_refs {
+                return;
+            }
+            if let Some(text) = read_citation_source(entry, rel, &cfg.records_dir) {
                 scanned_source_files += 1;
                 if text.contains("ADR-") {
-                    scan_file_citations(&rel, &text, &by_id, &mut findings);
+                    scan_file_citations(rel, &text, &by_id, &mut findings);
                 }
             }
-        }
-    }
+        },
+        |_| {},
+    );
 
     for scope in scopes {
         if !scope.matched {
@@ -265,5 +308,21 @@ mod tests {
             "docs/adr"
         ));
         assert!(is_source_file_for_citations("docs/SPEC.md", "docs/adr"));
+    }
+
+    // Issue #95: dot-files are scanned like any source, except adrkeep's own config.
+    #[test]
+    fn citation_scan_reads_dot_files_but_not_adrkeep_config() {
+        assert!(is_source_file_for_citations(
+            ".github/workflows/ci.yml",
+            "docs/adr"
+        ));
+        assert!(is_source_file_for_citations(
+            ".pre-commit-config.yaml",
+            "docs/adr"
+        ));
+        assert!(!is_source_file_for_citations(".adr.toml", "docs/adr"));
+        assert!(!is_source_file_for_citations(".adr", "docs/adr"));
+        assert!(is_source_file_for_citations("sub/.adr.toml", "docs/adr"));
     }
 }

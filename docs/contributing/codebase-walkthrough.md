@@ -28,7 +28,7 @@ flowchart TD
         Slug["slug.rs (ASCII kebab-case slugs)"]
         Lifecycle["lifecycle/ (state machine + DAG + index)"]
         Templates["templates/ (3-tier minijinja + schema.yaml)"]
-        Audit["audit/ (ADR001-ADR011 + repo_scan + reporters)"]
+        Audit["audit/ (ADR001-ADR013 + repo_scan + reporters)"]
         Context["context.rs (Scoped I6 + search + token budget)"]
         Bootstrap["bootstrap.rs (SKILL.md + AGENTS.md + .mcp.json)"]
         Git["git.rs (hardened git CLI wrapper)"]
@@ -117,7 +117,7 @@ When a user or CI runner invokes `pyadr accept --json` (or `adrkeep accept --jso
   * Renders templates inside an isolated `minijinja::Environment` capped at `50_000` fuel units with zero filesystem loaders.
 
 ### 3.5 Governance Audit Engine & Reporters
-* [`audit/mod.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-core/src/audit/mod.rs): Orchestrates optional `--fix` sync, file discovery, `ADR001`–`ADR009` checks, `repo_scan` (`ADR010`–`ADR011`), deterministic sorting, and active vs. grandfathered counting.
+* [`audit/mod.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-core/src/audit/mod.rs): Orchestrates optional `--fix` sync, file discovery, `ADR001`–`ADR009`, `ADR012` and `ADR013` checks, `repo_scan` (`ADR010`–`ADR011`), deterministic sorting, and active vs. grandfathered counting.
 * [`audit/rules.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-core/src/audit/rules.rs): Implements duplicate IDs (`ADR001`), prefix/slug drift (`ADR002`), archetype `schema.yaml` + TTL bounds `I5` (`ADR004`), fenced-code-aware placeholder scanning (`ADR005`), pre-merge draft blocking (`ADR006`), stale proposals (`ADR007`), expired `review_after` (`ADR008`), and reciprocal/cycle checks (`ADR009`).
 * [`audit/repo_scan.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-core/src/audit/repo_scan.rs): Uses `ignore::WalkBuilder` and `globset` in one pass to evaluate `affects:` globs (`ADR010`) and source-comment `ADR-NNNN` references (`ADR011`), stopping Rust scans at `#[cfg(test)]` and skipping `tests/`, `specs/`, `schemas/`, and `docs/adr/`.
 * [`audit/reporters.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-core/src/audit/reporters.rs): Emits human text, escaped GitHub Actions annotations, and SARIF v2.1.0 JSON (SARIF is deferred past v0.1).

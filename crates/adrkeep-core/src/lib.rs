@@ -26,7 +26,7 @@
 //!       ┌───────┴───────────────┬───────────────────┐
 //!       ▼                       ▼                   ▼
 //!    audit::                context::           bootstrap::
-//! (ADR001-ADR011)   (Scoped I6 + budget)  (AGENTS / .mcp.json)
+//! (ADR001-ADR013)   (Scoped I6 + budget)  (AGENTS / .mcp.json)
 //! ```
 //!
 //! # Core Invariants (`I1`–`I6`)
@@ -56,8 +56,12 @@ pub mod context;
 pub mod dates;
 /// Hardened `std::process::Command` wrapper around the system `git` binary (`ADR-0001`).
 pub mod git;
+/// Decision impact view: governed files, citing comments, governing successor (experimental).
+pub mod impact;
 /// ADR lifecycle state machine, supersession DAG validator, and `index.md` renderer.
 pub mod lifecycle;
+/// Decision lineage graph: nodes, supersedes / relates_to edges, Mermaid (experimental).
+pub mod lineage;
 /// Shared serializable domain types, CLI JSON envelopes, and built-in rule/command catalogs.
 pub mod models;
 /// Dual Format v1 (`MADR 2.1.2`) / Format v2 (`YAML` frontmatter) parser and atomic writer.
@@ -70,3 +74,4 @@ pub mod schemas;
 pub mod slug;
 /// 3-tier sandboxed `minijinja` template resolver and declarative `schema.yaml` contracts.
 pub mod templates;
+pub mod text;

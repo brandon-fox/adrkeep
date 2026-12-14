@@ -13,7 +13,8 @@ use serde::Serialize;
 
 use crate::config::ResolvedConfig;
 use crate::git::GitClient;
-use crate::lifecycle::LifecycleError;
+use crate::lifecycle::{ensure_unique_ids, LifecycleError};
+use crate::lineage::{EdgeRelation, LineageGraph};
 use crate::models::{ActiveDecision, AdrRecord, AdrStatus, ContextBundle, DoNotFollowNotice};
 use crate::parser::{discover_adr_files, parse_adr_file};
 
@@ -73,6 +74,9 @@ struct ScopedMatch {
 
 /// Resolves token-budgeted active ADRs and `do_not_follow` guardrails for target paths or a git diff.
 ///
+/// Fails closed with `ADR001` when two records share a numeric ID: an ID-keyed bundle would
+/// silently drop one of them and could miss a `do_not_follow` guardrail.
+///
 /// Enforces **Invariant I6**: only `accepted` records enter `active_decisions`, while
 /// matched `rejected`, `deprecated`, and `superseded` records are routed to `do_not_follow`
 /// (with `superseded_by` chains followed toward active replacements).
@@ -95,6 +99,7 @@ pub fn resolve_context(
 
     let queried_paths = collect_queried_paths(repo_root, query)?;
     let records = load_all_records(repo_root, cfg)?;
+    ensure_unique_ids(&records)?;
     let by_id = build_id_index(&records);
     let cited_by = collect_source_citations(repo_root, &queried_paths);
 
@@ -450,9 +455,10 @@ fn collect_scoped_candidates(
             .cmp(&a.score)
             .then_with(|| format_adr_id(&a.record).cmp(&format_adr_id(&b.record)))
     });
+    let predecessors = predecessors_by_id(records);
     let active_decisions = ranked_active
         .into_iter()
-        .map(build_active_decision)
+        .map(|scoped| build_active_decision(scoped, &predecessors))
         .collect();
 
     let mut ranked_notices: Vec<(usize, DoNotFollowNotice)> = notices_by_id.into_values().collect();
@@ -578,10 +584,27 @@ fn follow_superseded_chain(
     }
 }
 
-fn build_active_decision(scoped: ScopedMatch) -> ActiveDecision {
+/// Maps each decision to the IDs it supersedes, merging `supersedes` and the predecessors'
+/// `superseded_by`, as the lineage graph does.
+fn predecessors_by_id(records: &[AdrRecord]) -> BTreeMap<String, Vec<String>> {
+    let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for e in LineageGraph::from_records(records).edges {
+        if e.relation == EdgeRelation::Supersedes {
+            map.entry(e.from).or_default().push(e.to);
+        }
+    }
+    map
+}
+
+fn build_active_decision(
+    scoped: ScopedMatch,
+    predecessors: &BTreeMap<String, Vec<String>>,
+) -> ActiveDecision {
     let rec = &scoped.record;
+    let id = format_adr_id(rec);
     ActiveDecision {
-        id: format_adr_id(rec),
+        supersedes: predecessors.get(&id).cloned().unwrap_or_default(),
+        id,
         title: rec.title.clone(),
         status: "accepted".to_string(),
         archetype: rec.frontmatter.archetype.clone(),
@@ -712,6 +735,7 @@ fn compact_active_decision(item: &ActiveDecision) -> ActiveDecision {
         review_after: item.review_after.clone(),
         decision_summary: truncate_chars(&item.decision_summary, 72),
         key_consequences: Vec::new(),
+        supersedes: item.supersedes.clone(),
     }
 }
 
@@ -809,6 +833,69 @@ mod tests {
         (dir, cfg)
     }
 
+    fn write_v2(dir: &Path, name: &str, status: &str, extra: &str) {
+        let title = name.trim_end_matches(".md");
+        fs::write(
+            dir.join("docs/adr").join(name),
+            format!("---\nstatus: {status}\ndate: 2026-01-01\n{extra}---\n\n# {title}\n\n## Decision\n\nX.\n"),
+        )
+        .expect("write adr");
+    }
+
+    #[test]
+    fn duplicate_ids_fail_closed_naming_every_file() {
+        let (dir, cfg) = setup_sample_repo();
+        write_v2(dir.path(), "0001-alpha.md", "accepted", "");
+        write_v2(
+            dir.path(),
+            "0001-gamma.md",
+            "superseded",
+            "superseded_by: \"0002\"\n",
+        );
+        write_v2(dir.path(), "0002-beta.md", "accepted", "");
+        let err = resolve_context(dir.path(), &cfg, &ContextQuery::default())
+            .expect_err("ambiguous record set must not answer");
+        assert_eq!(err.exit_code(), 1);
+        let diag = err.to_diagnostic();
+        assert_eq!(diag.code, "ADR001");
+        assert!(diag.message.contains("0001-alpha.md"), "{}", diag.message);
+        assert!(diag.message.contains("0001-gamma.md"), "{}", diag.message);
+        assert!(!diag.message.contains("0002-beta.md"), "{}", diag.message);
+        assert!(diag.remediation_hint.unwrap().contains("by hand"));
+    }
+
+    #[test]
+    fn every_collision_group_is_reported_in_id_then_path_order() {
+        let (dir, cfg) = setup_sample_repo();
+        for name in [
+            "0003-z.md",
+            "0003-a.md",
+            "0001-y.md",
+            "0001-b.md",
+            "0001-m.md",
+        ] {
+            write_v2(dir.path(), name, "accepted", "");
+        }
+        let msg = resolve_context(dir.path(), &cfg, &ContextQuery::default())
+            .expect_err("ambiguous")
+            .to_diagnostic()
+            .message;
+        let order: Vec<usize> = [
+            "0001-b.md",
+            "0001-m.md",
+            "0001-y.md",
+            "0003-a.md",
+            "0003-z.md",
+        ]
+        .iter()
+        .map(|n| {
+            msg.find(n)
+                .unwrap_or_else(|| panic!("{n} missing from {msg}"))
+        })
+        .collect();
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "{msg}");
+    }
+
     #[test]
     fn resolves_scoped_decisions_chains_superseded_and_enforces_invariant_i6() {
         let (dir, cfg) = setup_sample_repo();
@@ -862,7 +949,7 @@ mod tests {
             None,
         )
         .expect("propose 3");
-        supersede_adr(dir.path(), &cfg, "0001", "XXXX-idempotency-keys", true)
+        supersede_adr(dir.path(), &cfg, "0002", "XXXX-idempotency-keys", true)
             .expect("supersede 1->3");
 
         propose_adr(
@@ -883,7 +970,7 @@ mod tests {
             AdrStatus::Accepted,
         )
         .expect("accept 4");
-        deprecate_adr(dir.path(), &cfg, "0004", Some("replaced by platform cache"))
+        deprecate_adr(dir.path(), &cfg, "0005", Some("replaced by platform cache"))
             .expect("deprecate 4");
 
         let bundle = resolve_context(
@@ -904,13 +991,23 @@ mod tests {
             .collect();
         let dnf_ids: Vec<&str> = bundle.do_not_follow.iter().map(|n| n.id.as_str()).collect();
 
-        assert!(active_ids.contains(&"0003"), "successor should surface");
-        assert!(!active_ids.contains(&"0001"));
+        assert!(active_ids.contains(&"0004"), "successor should surface");
+        let successor = bundle
+            .active_decisions
+            .iter()
+            .find(|d| d.id == "0004")
+            .expect("0004");
+        assert_eq!(
+            successor.supersedes,
+            ["0002"],
+            "lineage travels with the decision"
+        );
         assert!(!active_ids.contains(&"0002"));
-        assert!(!active_ids.contains(&"0004"));
-        assert!(dnf_ids.contains(&"0001"));
+        assert!(!active_ids.contains(&"0003"));
+        assert!(!active_ids.contains(&"0005"));
         assert!(dnf_ids.contains(&"0002"));
-        assert!(dnf_ids.contains(&"0004"));
+        assert!(dnf_ids.contains(&"0003"));
+        assert!(dnf_ids.contains(&"0005"));
         assert!(bundle.token_estimate <= bundle.token_budget);
     }
 
@@ -974,7 +1071,7 @@ mod tests {
         fs::create_dir_all(dir.path().join("src")).expect("mkdir");
         fs::write(
             dir.path().join("src/ledger.rs"),
-            "// Per ADR-0001 keep cents integer\npub fn sum() -> i64 { 0 }\n",
+            "// Per ADR-0002 keep cents integer\npub fn sum() -> i64 { 0 }\n",
         )
         .expect("write");
 
@@ -997,7 +1094,7 @@ mod tests {
         let hits =
             search_adrs(dir.path(), &cfg, "Ledger", Some(AdrStatus::Accepted)).expect("search");
         assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].id, "0001");
+        assert_eq!(hits[0].id, "0002");
     }
 
     proptest! {

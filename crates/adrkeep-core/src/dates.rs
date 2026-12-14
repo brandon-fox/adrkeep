@@ -9,7 +9,7 @@ pub fn parse_ymd(s: &str) -> Option<Date> {
 
 /// Today's date in the system's local time zone.
 pub fn today() -> Date {
-    jiff::Zoned::now().date()
+    jiff::ZonedDateTime::now().date()
 }
 
 /// Whole days from `from` to `to` (negative if `to` is earlier).

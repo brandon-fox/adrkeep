@@ -18,11 +18,15 @@ With `--json`, every CLI command MUST emit a single JSON document conforming to 
 
 ### Requirement: Offline capability and schema discovery
 
-`adrkeep capabilities --json` MUST emit `CapabilitiesReport` conforming to `schemas/capabilities.schema.json` (including persona, config summary, commands, and `ADR001`–`ADR011` catalog), and `adrkeep schema <kind>` SHALL serve all 7 embedded Draft 2020-12 schemas (`urn:adrkeep:schema:v1:*`) offline.
+`adrkeep capabilities --json` MUST emit `CapabilitiesReport` conforming to `schemas/capabilities.schema.json` (persona, config summary, commands with their ADR-0008 `tier`, and the `ADR001`–`ADR011` catalog), and `adrkeep schema <kind>` SHALL serve all 8 embedded Draft 2020-12 schemas (`urn:adrkeep:schema:v1:*`) offline.
 
 #### Scenario: Capabilities and schema queries execute with zero network I/O
 - **WHEN** `adrkeep capabilities --json` and `adrkeep schema audit --json` run offline
 - **THEN** both exit `0` with `ADR001`–`ADR011` and the `AdrAuditReport` Draft 2020-12 schema
+
+#### Scenario: Capabilities expose the tier of every command
+- **WHEN** `adrkeep capabilities --json` runs
+- **THEN** every entry in `data.commands` has a `tier`, `migrate` is `deferred` and `mcp` is `experimental`
 
 ### Requirement: Scoped context resolution and Invariant I6 guardrails
 
@@ -31,6 +35,20 @@ With `--json`, every CLI command MUST emit a single JSON document conforming to 
 #### Scenario: Scoped context surfaces accepted replacement and blocks obsolete records
 - **WHEN** `adrkeep context src/api/handler.rs --token-budget 600 --json` runs with an accepted ADR and a rejected ADR affecting `src/api/**`
 - **THEN** stdout validates against `context-bundle.schema.json` with only the accepted ADR in `active_decisions` and the rejected ADR in `do_not_follow`
+
+### Requirement: Context fails closed on duplicate IDs
+`adrkeep context` and the `adr_context_for_paths` MCP tool MUST fail with `ADR001` (exit `1`) and return no bundle when two or more records share a numeric ID, naming every colliding file, so an agent never receives a partial set of decisions or guardrails.
+
+#### Scenario: Colliding IDs block the bundle
+- **WHEN** `0001-alpha.md` and `0001-gamma.md` both exist and `adrkeep context --json` runs
+- **THEN** it exits `1` with diagnostic `ADR001` naming both files and `ok` is `false`
+
+### Requirement: Context reports decision lineage
+Each entry of `active_decisions` SHALL carry `supersedes`, the IDs it replaced (from either side of the supersession link), omitted when empty and kept when the entry is compacted for the token budget, so an agent sees what an active decision made obsolete.
+
+#### Scenario: Context shows what an active decision replaced
+- **WHEN** accepted `0002` supersedes `0001` and `adrkeep context --json` runs
+- **THEN** the `0002` entry of `data.active_decisions` has `supersedes` containing `0001`
 
 ### Requirement: Built-in offline stdio MCP server
 
@@ -47,3 +65,10 @@ With `--json`, every CLI command MUST emit a single JSON document conforming to 
 #### Scenario: Init --agents bootstraps skills, AGENTS.md, and .mcp.json idempotently
 - **WHEN** `adrkeep init --format v2 --agents --json` runs twice in a repository
 - **THEN** the four `.agents/skills/adr-*/SKILL.md` files, `AGENTS.md`, and `.mcp.json` exist with exactly one managed `adrkeep` block and preserved sibling entries
+
+### Requirement: Unknown tool arguments are rejected
+`tools/call` MUST answer JSON-RPC `-32602` naming the argument when `arguments` holds a key the tool's input schema does not declare, honoring `additionalProperties: false`.
+
+#### Scenario: Undeclared argument
+- **WHEN** `adr_propose` is called with `{"title":"y","template":"../../etc/passwd"}`
+- **THEN** the response is error `-32602` mentioning `template` and nothing is written

@@ -67,3 +67,78 @@ Once an ADR reaches `rejected`, `deprecated`, or `superseded` (`I3`), lifecycle 
 #### Scenario: Targeted sync does not overwrite another ADR
 - **WHEN** `XXXX-a.md` is titled `B`, `XXXX-b.md` is titled `A`, and `pyadr helper sync-filename docs/adr/XXXX-a.md` runs
 - **THEN** it exits non-zero and both files keep their content
+
+### Requirement: Axiomatic init
+`adrkeep init` in Format v2 MUST create exactly two accepted records, `0000` recording the decision to use ADRs and `0001` recording the chosen template with frontmatter `decides: template` and `template: <name>`, both free of placeholders and both passing `adrkeep audit --deny-warnings` for every built-in template.
+
+#### Scenario: Fresh init lays down both axioms
+- **WHEN** `adrkeep init --template madr-4 --json` runs in an empty directory
+- **THEN** `0000-record-architecture-decisions.md` and `0001-use-madr-4-as-the-adr-template.md` exist with `status: accepted`, `0001` has `template: madr-4`, and `adrkeep audit --deny-warnings` exits `0`
+
+#### Scenario: Init on an existing log never renumbers
+- **WHEN** `adrkeep init` runs in a repository that already has records but no template ADR
+- **THEN** no `0001` is written and the output names `propose --type template-decision` as the remedy
+
+#### Scenario: pyadr persona stays byte-compatible
+- **WHEN** `pyadr init` runs in an empty directory
+- **THEN** the written files equal the pyadr 0.19 `init` output
+
+### Requirement: Template changes are decisions
+`adrkeep propose --type template-decision --template <name>` SHALL draft an ADR with `decides: template`, and `adrkeep accept` on it MUST supersede the previous live template ADR and set `default_archetype` in `.adr.toml`. Each file write is atomic and ordered new ADR, old ADR, config last; multi-file atomicity is NOT claimed. Re-running `accept` completes an interrupted switch idempotently.
+
+#### Scenario: Switching template via a new ADR
+- **WHEN** a `template-decision` ADR naming `madr-4-minimal` is accepted in a repository whose live template ADR is `0001`
+- **THEN** `0001` has `status: superseded` with `superseded_by` the new record and `.adr.toml` has `default_archetype = "madr-4-minimal"`
+
+#### Scenario: Interrupted accept is resumable
+- **WHEN** `accept` of a template-decision ADR stops after writing the new ADR but before `.adr.toml`
+- **THEN** re-running `adrkeep accept` completes the switch with exit `0`
+
+### Requirement: Decision lineage graph
+> **Tier:** experimental (ADR on lineage as data).
+
+`adrkeep graph --json` SHALL emit every record as a node (`id`, `title`, `status`, `date`, `path`) and every declared `supersedes` / `superseded_by` / `relates_to` link as one deduplicated edge (`from`, `to`, `relation`), supersession pointing from successor to predecessor, matching `schemas/graph.schema.json`. It MUST fail with `ADR001` when two records share an ID.
+
+#### Scenario: Graph is available as data
+- **WHEN** `0002` supersedes `0001` and relates to `0003`, and `adrkeep graph --json` runs
+- **THEN** `data.nodes` lists every record and `data.edges` holds `0002 supersedes 0001` and `0002 relates_to 0003`
+
+### Requirement: Decision lineage as Mermaid
+`adrkeep graph [ID]` without `--json` SHALL print a Mermaid flowchart that styles nodes by status, draws `supersedes` solid and `relates_to` dashed, and emits no `click` lines. With `ID`, `graph` SHALL limit output to that decision's supersession chain and the decisions linked to it.
+
+#### Scenario: Graph prints Mermaid
+- **WHEN** `adrkeep graph` runs on the same records
+- **THEN** stdout holds `ADR_0002 -->|supersedes| ADR_0001`, `ADR_0002 -.->|relates to| ADR_0003` and a `classDef` per status present
+
+### Requirement: Index lineage graph stays renderable
+> **Tier:** experimental (ADR on lineage as data).
+
+`adrkeep index --mermaid` SHALL embed the same Mermaid as `adrkeep graph`, keeping file links in the list below it. The graph MUST stay within 500 edges and 50,000 characters: it SHALL drop decisions without links, then label nodes by ID only, then keep only links from accepted or proposed decisions, then omit the graph, each time saying so and naming `adrkeep graph --json`. A later refresh MUST keep the `--mermaid` opt-in.
+
+#### Scenario: Index graph shows status and every relation
+- **WHEN** `0002` supersedes `0001` and relates to `0003`, and `adrkeep index --mermaid` runs
+- **THEN** `index.md` draws `0002 -->|supersedes| 0001` solid, `0002 -.->|relates to| 0003` dashed, styles each node by status and links each record in the list
+
+#### Scenario: Graph stays renderable in large repositories
+- **WHEN** the whole graph exceeds 500 edges or 50,000 characters
+- **THEN** `index.md` holds a scoped graph or an omission note naming `adrkeep graph --json`, while `adrkeep graph --json` still returns every node and edge
+
+### Requirement: Decision impact
+> **Tier:** experimental (ADR on lineage as data).
+
+`adrkeep inspect <target> --impact [--json]` SHALL list each `affects:` glob with its matched file count and up to 50 files, and each citing source comment with its line, by the rules of audit `ADR010` / `ADR011`, matching `schemas/impact.schema.json`. A superseded decision SHALL name its first non-superseded successor in `governed_by`. Duplicate IDs MUST fail with `ADR001`.
+
+#### Scenario: A decision shows its impact
+- **WHEN** ADR `0002` affects `src/db/**`, two files match, `src/db/pool.rs` cites `ADR-0002` on line 1, and `adrkeep inspect 0002 --impact --json` runs
+- **THEN** `data.globs` holds `src/db/**` with `matched_files` `2` and `data.citations` holds `src/db/pool.rs` line `1`
+
+#### Scenario: Superseded decisions point forward
+- **WHEN** `0001` is superseded by accepted `0002` and `adrkeep inspect 0001 --impact --json` runs
+- **THEN** `data.governed_by.id` is `0002`
+
+### Requirement: Impact never hides what it did not scan
+`inspect --impact` SHALL scan citations whatever `scan_code_refs` says (that toggle governs audit only), and SHALL list in `unreadable` every path the walk could not read rather than report a silently partial result.
+
+#### Scenario: Audit toggle does not hide citations
+- **WHEN** `scan_code_refs = false` and a source comment cites `ADR-0002`
+- **THEN** `adrkeep inspect 0002 --impact --json` still lists that citation

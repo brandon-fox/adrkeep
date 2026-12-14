@@ -29,6 +29,27 @@ adrkeep [..]
 
 ```
 
+### Prebuilt Binary With mise
+
+[mise](https://mise.jdx.dev/) installs the prebuilt release binary from GitHub Releases, with no Python or Rust toolchain:
+
+```bash
+mise use github:brandon-fox/adrkeep
+```
+
+To pin it for everyone working in a repository, commit a `mise.toml`:
+
+```toml
+[tools]
+"github:brandon-fox/adrkeep" = "0.1"
+```
+
+mise picks the archive for your platform, checks its SHA-256, verifies the GitHub build attestation, and puts `adrkeep`, `pyadr`, and `git-adr` side by side on `PATH`. If your network allows a PyPI mirror but not github.com, use `mise use pipx:adrkeep` to install the wheel instead. On Alpine (musl), use `pip` or `pipx:adrkeep`: the release archives are glibc-only.
+
+### Release Archives
+
+Each [GitHub Release](https://github.com/brandon-fox/adrkeep/releases) has `adrkeep-<version>-<target>.tar.gz` for Linux (x86_64, aarch64) and macOS (Intel, Apple silicon), a `.zip` for Windows x64, and `SHA256SUMS.txt`. Unpack it and keep the three binaries in the same directory on `PATH`: `pyadr` and `git-adr` run their sibling `adrkeep`.
+
 ### From Source (Cargo)
 
 Prerequisites: Rust `1.88+` and `git` on `PATH`.
@@ -78,6 +99,7 @@ Edit the generated Markdown file under `docs/adr/`. List and inspect records at 
 ```console
 $ adrkeep list
 0000 | accepted   | [..] | Record Architecture Decisions
+0001 | accepted   | [..] | Use default as the ADR template
 XXXX | proposed   | [..] | Use PostgreSQL for Primary Storage
 
 $ adrkeep inspect XXXX-use-postgresql-for-primary-storage
@@ -85,11 +107,11 @@ XXXX | proposed | [..] | V2Frontmatter | Use PostgreSQL for Primary Storage
 
 ```
 
-Once reviewed, accept the proposal. It gets the next 4-digit sequential ID (`0001`, `0002`, ...), and `docs/adr/index.md` is refreshed if present. Omit the target when exactly one proposed draft exists:
+Once reviewed, accept the proposal. It gets the next 4-digit sequential ID (`0002`, `0003`, ... after the two axiom records), and `docs/adr/index.md` is refreshed if present. Omit the target when exactly one proposed draft exists:
 
 ```console
 $ adrkeep accept
-accept: 0001 (accepted) -> docs/adr/0001-use-postgresql-for-primary-storage.md
+accept: 0002 (accepted) -> docs/adr/0002-use-postgresql-for-primary-storage.md
 
 ```
 
@@ -100,7 +122,7 @@ $ adrkeep propose "Adopt OpenTelemetry for Tracing" --owner "@platform-team" --t
 propose: XXXX (proposed) -> docs/adr/XXXX-adopt-opentelemetry-for-tracing.md
 
 $ adrkeep reject
-reject: 0002 (rejected) -> docs/adr/0002-adopt-opentelemetry-for-tracing.md
+reject: 0003 (rejected) -> docs/adr/0003-adopt-opentelemetry-for-tracing.md
 
 ```
 
@@ -125,24 +147,25 @@ To replace `0001` with a new proposal in one atomic step:
 $ adrkeep propose "Adopt CockroachDB for Multi-Region Writes"
 propose: XXXX (proposed) -> docs/adr/XXXX-adopt-cockroachdb-for-multi-region-writes.md
 
-$ adrkeep supersede 0001 XXXX-adopt-cockroachdb-for-multi-region-writes --accept
-supersede: 0001 (superseded) -> docs/adr/0001-use-postgresql-for-primary-storage.md
+$ adrkeep supersede 0002 XXXX-adopt-cockroachdb-for-multi-region-writes --accept
+supersede: 0002 (superseded) -> docs/adr/0002-use-postgresql-for-primary-storage.md
 
 ```
 
-This promotes the replacement to `0003` (`accepted`, with `supersedes: ["0001"]`), marks `0001` as `superseded` (`superseded_by: "0003"`), and refreshes `index.md`.
+This promotes the replacement to `0004` (`accepted`, with `supersedes: ["0002"]`), marks `0002` as `superseded` (`superseded_by: "0004"`), and refreshes `index.md`.
 
 To retire a decision without a direct replacement:
 
 ```console
-$ adrkeep deprecate 0003 --reason "Replaced by managed cloud service"
-deprecate: 0003 (deprecated) -> docs/adr/0003-adopt-cockroachdb-for-multi-region-writes.md
+$ adrkeep deprecate 0004 --reason "Replaced by managed cloud service"
+deprecate: 0004 (deprecated) -> docs/adr/0004-adopt-cockroachdb-for-multi-region-writes.md
 
 $ adrkeep list
 0000 | accepted   | [..] | Record Architecture Decisions
-0001 | superseded | [..] | Use PostgreSQL for Primary Storage
-0002 | rejected   | [..] | Adopt OpenTelemetry for Tracing
-0003 | deprecated | [..] | Adopt CockroachDB for Multi-Region Writes
+0001 | accepted   | [..] | Use default as the ADR template
+0002 | superseded | [..] | Use PostgreSQL for Primary Storage
+0003 | rejected   | [..] | Adopt OpenTelemetry for Tracing
+0004 | deprecated | [..] | Adopt CockroachDB for Multi-Region Writes
 
 ```
 
@@ -157,10 +180,10 @@ $ adrkeep index --mermaid
 index: 1 file(s) updated
 
 $ adrkeep audit
-OK: audited 4 ADR record(s) and 0 source file(s) with 0 errors and 0 warnings (0 grandfathered).
+OK: audited 5 ADR record(s) and 0 source file(s) with 0 errors and 0 warnings (0 grandfathered).
 
 $ adrkeep audit --pre-merge
-OK: audited 4 ADR record(s) and 0 source file(s) with 0 errors and 0 warnings (0 grandfathered).
+OK: audited 5 ADR record(s) and 0 source file(s) with 0 errors and 0 warnings (0 grandfathered).
 
 ```
 

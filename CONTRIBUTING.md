@@ -7,6 +7,7 @@ Thank you for considering contributing to `adrkeep`! This guide covers local set
 * **Rust `1.88+`** (`rustfmt` and `clippy` included)
 * **`git`** available on `PATH`
 * **Python `3.10+`** (optional: only for running `tests/wheel_smoke.py` or previewing the MkDocs documentation site)
+* **[mise](https://mise.jdx.dev)** (optional): `mise install` gives you the exact tools CI uses (Python, OpenSpec, lychee, cargo-llvm-cov, maturin), pinned in [`mise.toml`](./mise.toml) and checksum-locked in [`mise.lock`](./mise.lock) ([ADR-0013](./docs/adr/0013-use-mise-as-the-pinned-toolchain-manager-for-local-and-ci.md)). To bump a tool, edit `mise.toml` and open the PR; CI rewrites `mise.lock` for you. Rust comes from `rustup`.
 
 ## Local Development & Test Commands
 
@@ -43,7 +44,7 @@ python3 -m venv /tmp/adrkeep-docs-venv
 
 `adrkeep` is organized as three `#![forbid(unsafe_code)]` crates:
 
-* [`crates/adrkeep-core`](./crates/adrkeep-core/src/lib.rs) — Pure safe Rust domain engine (configuration, dual Format v1/v2 parser and atomic writer, lifecycle state machine + supersession DAG, 3-tier sandboxed `minijinja` templates, `ADR001`–`ADR011` audit engine & reporters, scoped context engine + search, agent bootstrapper, and hardened `git` CLI wrapper).
+* [`crates/adrkeep-core`](./crates/adrkeep-core/src/lib.rs) — Pure safe Rust domain engine (configuration, dual Format v1/v2 parser and atomic writer, lifecycle state machine + supersession DAG, 3-tier sandboxed `minijinja` templates, `ADR001`–`ADR013` audit engine & reporters, scoped context engine + search, agent bootstrapper, and hardened `git` CLI wrapper).
 * [`crates/adrkeep-mcp`](./crates/adrkeep-mcp/src/lib.rs) — Zero-extra-dependency stdio JSON-RPC 2.0 MCP server (`adrkeep mcp`: 12 tools, `adr://` resources/templates, and prompts).
 * [`crates/adrkeep-cli`](./crates/adrkeep-cli/src/main.rs) — Primary `adr` CLI plus thin `pyadr` and `git-adr` sibling launchers and SDD contract tests ([`sdd_contracts.rs`](./crates/adrkeep-cli/tests/sdd_contracts.rs)). Feature tests live in [`tests/bdd/`](./tests/bdd).
 

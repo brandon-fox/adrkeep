@@ -33,7 +33,7 @@ when a workflow starts failing for no code reason.
 - Settings > Actions > General > Actions permissions: allow the owner's actions
   and select non-owner actions, with "Require actions to be pinned to a full-length
   commit SHA" on. Allowlist (non-GitHub owners):
-  `dtolnay/rust-toolchain@*, Swatinem/rust-cache@*, taiki-e/install-action@*,
+  `dtolnay/rust-toolchain@*, Swatinem/rust-cache@*, jdx/mise-action@*,
   EmbarkStudios/cargo-deny-action@*, PyO3/maturin-action@*, zizmorcore/zizmor-action@*,
   amannn/action-semantic-pull-request@*, crazy-max/ghaction-github-labeler@*,
   autofix-ci/action@*, codacy/codacy-coverage-reporter-action@*,

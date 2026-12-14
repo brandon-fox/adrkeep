@@ -2,7 +2,7 @@ name: Coverage
 
 # Called by ci.yml for Rust changes on PRs that are not drafts and on main:
 # cargo-llvm-cov over the feature tests and the unit tests, uploaded to Codacy and
-# analyzed by SonarCloud (ADR-0017).
+# analyzed by SonarCloud (ADR-0018).
 
 on:
   workflow_call:
@@ -35,9 +35,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          tool: cargo-llvm-cov
+          version: "2026.12.7" # signature-verified by the action
+          install_args: "github:taiki-e/cargo-llvm-cov"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"

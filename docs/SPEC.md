@@ -6,7 +6,7 @@
 * Living Capability Specifications (Normative Behavioral "What"): [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/)
 * Draft 2020-12 JSON Schemas (Normative Wire Contracts): [schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas/)
 * Architecture Decision Records (Normative Architectural "Why"): [docs/adr/index.md](./adr/index.md)
-* Baseline Product & Domain Models: [PRD.md](./PRD.md), [ERD.md](./ERD.md)
+* Product charter and data model: [PRD.md](./PRD.md), [ERD.md](./ERD.md)
 
 ---
 
@@ -38,7 +38,7 @@ flowchart TD
     core --> cfg["ResolvedConfig (.adr.toml / pyproject.toml / .adr / git)"]
     core --> parser["Dual Parser & Atomic Writer (Format v1 + v2)"]
     core --> tpl["3-Tier Sandboxed minijinja + schema.yaml Engine"]
-    core --> audit["Audit Engine (ADR001 - ADR011)"]
+    core --> audit["Audit Engine (ADR001 - ADR013)"]
     core --> ctx["Scoped Agent Context Resolver (globs + diff + I6 guardrails)"]
 
     audit --> out["Outputs (Text / CLI JSON Envelope / GitHub; SARIF deferred)"]

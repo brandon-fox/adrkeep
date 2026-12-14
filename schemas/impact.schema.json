@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adrkeep:schema:v1:impact",
+  "title": "DecisionImpact",
+  "description": "Payload of `adrkeep inspect <ID> --impact --json` (experimental). Globs use the same walk as audit ADR010; citations the same comment rules as ADR011. Format v1 records carry no `affects:`, so `globs` is empty for them.",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "status",
+    "path",
+    "globs",
+    "citations"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "accepted",
+        "rejected",
+        "deprecated",
+        "superseded"
+      ]
+    },
+    "path": {
+      "type": "string"
+    },
+    "governed_by": {
+      "description": "For a superseded decision: the first successor in its chain that is not superseded.",
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "status",
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "proposed",
+            "accepted",
+            "rejected",
+            "deprecated",
+            "superseded"
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "globs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "glob",
+          "matched_files",
+          "files"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "glob": {
+            "type": "string"
+          },
+          "matched_files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "files": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "citations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "line"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "unreadable": {
+      "description": "Paths the walk could not read, so counts and citations may be incomplete there. Omitted when empty.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

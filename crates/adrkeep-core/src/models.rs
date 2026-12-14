@@ -149,7 +149,11 @@ pub struct AdrFrontmatter {
     pub archetype: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub owners: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        alias = "decision-makers"
+    )]
     pub deciders: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
@@ -165,6 +169,12 @@ pub struct AdrFrontmatter {
     pub relates_to: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deprecation_reason: Option<String>,
+    /// Names the project-level fact this record decides (only `template` is defined).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decides: Option<String>,
+    /// Archetype name chosen by a record with `decides: template`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<String>,
 }
 
 fn default_archetype_name() -> String {
@@ -188,7 +198,6 @@ pub enum LinkRelation {
     Supersedes,
     SupersededBy,
     RelatesTo,
-    Amends,
 }
 
 /// Individual cross-ADR relationship entry with its source line number.
@@ -291,6 +300,10 @@ pub struct ActiveDecision {
     pub review_after: Option<String>,
     pub decision_summary: String,
     pub key_consequences: Vec<String>,
+    /// IDs this decision replaced (either side of the supersession link), so an agent sees
+    /// the lineage next to the decision. Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supersedes: Vec<String>,
 }
 
 /// Negative guardrail warning against following a `rejected`, `deprecated`, or `superseded` ADR (`Invariant I6`).
@@ -374,6 +387,8 @@ pub struct AuditReport {
     pub warning_count: usize,
     pub grandfathered_count: usize,
     pub fixed_files: Vec<String>,
+    /// Template named by the live `decides: template` record; `None` when there is none.
+    pub template_decision: Option<String>,
     pub findings: Vec<AuditFinding>,
 }
 
@@ -387,6 +402,9 @@ pub struct ArchetypeDescriptor {
     pub max_ttl_days: Option<u32>,
     pub required_frontmatter_keys: Vec<String>,
     pub required_sections: Vec<String>,
+    /// `true` when this archetype is the configured `default_archetype`.
+    #[serde(default)]
+    pub active: bool,
 }
 
 /// Milestone implementation status advertised by `adr capabilities --json`.
@@ -397,11 +415,32 @@ pub enum CommandStatus {
     Planned,
 }
 
+/// ADR-0008 support tier: what the semver contract covers.
+///
+/// This enum, with [`builtin_command_catalog`] and [`builtin_surface_tiers`], is the
+/// single owner of the tier lists; `README.md` and `docs/index.md` are generated from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SupportTier {
+    /// Covered by semver (ADR-0008, ADR-0019).
+    Supported,
+    /// Shipped but may change in any release.
+    Experimental,
+    /// Present in the code, not supported.
+    Deferred,
+}
+
+impl SupportTier {
+    /// All tiers in documentation order.
+    pub const ALL: [Self; 3] = [Self::Supported, Self::Experimental, Self::Deferred];
+}
+
 /// Single subcommand descriptor in [`CapabilitiesReport`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommandDescriptor {
     pub name: String,
     pub status: CommandStatus,
+    pub tier: SupportTier,
     pub milestone: String,
     pub summary: String,
 }
@@ -512,6 +551,11 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
         "Regenerate index.md across all statuses with optional Mermaid lineage",
     ),
     (
+        "graph",
+        "M6",
+        "Emit the decision lineage graph as Mermaid or nodes and edges (experimental)",
+    ),
+    (
         "sync",
         "M2",
         "Synchronize ADR filenames with their # Title heading slug",
@@ -544,7 +588,7 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
     (
         "audit",
         "M3",
-        "Run parallel ADR001-ADR011 governance and schema audits (text/json/sarif/github)",
+        "Run parallel ADR001-ADR013 governance and schema audits (text/json/sarif/github)",
     ),
     (
         "context",
@@ -613,7 +657,7 @@ const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
         "ADR009",
         "Broken or Cyclic Supersession Link",
         AuditSeverity::Error,
-        "Supersession link target is missing, asymmetric, non-accepted, or cyclic.",
+        "Supersession link is missing, asymmetric, non-accepted, or cyclic, or a superseded record names no successor.",
     ),
     (
         "ADR010",
@@ -627,13 +671,49 @@ const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
         AuditSeverity::Warning,
         "Source comment citing ADR-NNNN points to rejected, deprecated, superseded, or missing ADR.",
     ),
+    (
+        "ADR012",
+        "Stale Index",
+        AuditSeverity::Warning,
+        "Existing records_dir/index.md does not match what `adrkeep index` would write.",
+    ),
+    (
+        "ADR013",
+        "Accepted Record Edited",
+        AuditSeverity::Error,
+        "With --base, an accepted, superseded, or deprecated ADR changed outside lifecycle metadata.",
+    ),
+    (
+        "ADR014",
+        "Template Decision Drift",
+        AuditSeverity::Error,
+        "default_archetype differs from the live template decision, two are live, or the named template is unknown.",
+    ),
+    (
+        "ADR015",
+        "Empty Required Section",
+        AuditSeverity::Error,
+        "Accepted Format v2 record has a required section with no text outside comments and code fences.",
+    ),
 ];
+
+/// ADR-0008 tier of a command. Commands not named here are supported.
+fn command_tier(name: &str) -> SupportTier {
+    match name {
+        "capabilities" | "schema" | "mcp" | "templates" | "context" | "release" | "graph" => {
+            SupportTier::Experimental
+        }
+        "migrate" => SupportTier::Deferred,
+        _ => SupportTier::Supported,
+    }
+}
 
 fn map_commands(rows: &[(&str, &str, &str)], status: CommandStatus) -> Vec<CommandDescriptor> {
     rows.iter()
         .map(|(name, milestone, summary)| CommandDescriptor {
             name: (*name).to_string(),
             status,
+            tier: command_tier(name),
             milestone: (*milestone).to_string(),
             summary: (*summary).to_string(),
         })
@@ -647,7 +727,32 @@ pub fn builtin_command_catalog() -> Vec<CommandDescriptor> {
     all
 }
 
-/// Returns metadata for all eleven built-in governance rules (`ADR001`–`ADR011`).
+/// Non-command surfaces (flags, personas, archetypes, formats) and their ADR-0008 tier.
+const SURFACE_TIERS: &[(&str, SupportTier)] = &[
+    ("the `pyadr` and `git-adr` personas", SupportTier::Supported),
+    (
+        "the `default` and `legacy-madr2` archetypes",
+        SupportTier::Supported,
+    ),
+    ("the `--json` envelope", SupportTier::Supported),
+    ("the pre-commit hooks", SupportTier::Supported),
+    ("`init --agents`", SupportTier::Experimental),
+    ("`inspect --impact`", SupportTier::Experimental),
+    ("SARIF output", SupportTier::Deferred),
+    ("fleet aggregation", SupportTier::Deferred),
+    (
+        "the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`)",
+        SupportTier::Deferred,
+    ),
+    ("org template packs", SupportTier::Deferred),
+];
+
+/// Returns the ADR-0008 tier of each non-command surface, in documentation order.
+pub fn builtin_surface_tiers() -> Vec<(&'static str, SupportTier)> {
+    SURFACE_TIERS.to_vec()
+}
+
+/// Returns metadata for all fifteen built-in governance rules (`ADR001`–`ADR015`).
 pub fn builtin_rule_catalog() -> Vec<RuleCatalogEntry> {
     AUDIT_RULES
         .iter()
@@ -696,10 +801,10 @@ mod tests {
     }
 
     #[test]
-    fn rule_catalog_contains_all_eleven_rules() {
+    fn rule_catalog_contains_every_rule() {
         let rules = builtin_rule_catalog();
-        assert_eq!(rules.len(), 11);
+        assert_eq!(rules.len(), 15);
         assert_eq!(rules.first().expect("first rule").rule_id, "ADR001");
-        assert_eq!(rules.last().expect("last rule").rule_id, "ADR011");
+        assert_eq!(rules.last().expect("last rule").rule_id, "ADR015");
     }
 }

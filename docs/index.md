@@ -2,7 +2,7 @@
 
 **Fast, portable Architecture Decision Record (ADR) CLI and drop-in `pyadr` replacement**, written in safe Rust (`#![forbid(unsafe_code)]`).
 
-`adrkeep` ships as one binary with three entrypoints (`adrkeep`, `pyadr`, `git-adr`) inside a Python wheel with no Python dependencies, so it installs from PyPI or an internal mirror on Python 3.10 and newer. It reads existing `pyadr` repositories as they are and adds `deprecate`, `supersede`, `ADR001`–`ADR011` repository audits, pre-commit hooks, and a `--json` output mode.
+`adrkeep` ships as one binary with three entrypoints (`adrkeep`, `pyadr`, `git-adr`) inside a Python wheel with no Python dependencies, so it installs from PyPI or an internal mirror on Python 3.10 and newer. It reads existing `pyadr` repositories as they are and adds `deprecate`, `supersede`, `ADR001`–`ADR015` repository audits, pre-commit hooks, and a `--json` output mode.
 
 <div class="grid cards" markdown>
 
@@ -58,16 +58,24 @@ $ adrkeep propose "Use PostgreSQL for Primary Storage"
 propose: XXXX (proposed) -> docs/adr/XXXX-use-postgresql-for-primary-storage.md
 
 $ adrkeep accept
-accept: 0001 (accepted) -> docs/adr/0001-use-postgresql-for-primary-storage.md
+accept: 0002 (accepted) -> docs/adr/0002-use-postgresql-for-primary-storage.md
 
 $ adrkeep audit
-OK: audited 2 ADR record(s) and 0 source file(s) with 0 errors and 0 warnings (0 grandfathered).
+? 1
+error [ADR005] docs/adr/0002-use-postgresql-for-primary-storage.md:11: Unfilled template placeholder 'Describe the architectural forces' found in ADR text.
+error [ADR005] docs/adr/0002-use-postgresql-for-primary-storage.md:15: Unfilled template placeholder 'Describe the chosen architectural decision' found in ADR text.
+error [ADR005] docs/adr/0002-use-postgresql-for-primary-storage.md:19: Unfilled template placeholder 'List positive, negative, and operational consequences' found in ADR text.
+Summary: 3 error(s), 0 warning(s), 0 grandfathered across 3 ADR record(s).
 
 ```
+
+The audit fails on purpose: `propose` writes placeholder prose, and an accepted record may not keep it. Write the Context, Decision and Consequences sections before you run `accept`, and the audit passes.
 
 !!! info "v0.1 Scope"
     v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)).
 
-    * **Supported (v0.1 contract):** `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `list`, `inspect`, `audit`/`check-adr-repo`, `pre-merge-checks`, `helper`, `commit`, `config`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, the `--json` envelope, and the pre-commit hooks.
-    * **Experimental (outside semver):** `mcp`, `context`, `capabilities`, `schema`, `init --agents`, and the read-only `release` gates.
-    * **Deferred (present in the code, not supported):** SARIF output, `migrate`, fleet aggregation, and the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`) with org template packs.
+    <!-- BEGIN GENERATED: tiers (crates/adrkeep-cli/tests/tier_lists.rs; regenerate with UPDATE_DOCS=1) -->
+    * **Supported (v0.1 contract):** `config`, `inspect`, `list`, `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `audit`/`check-adr-repo`, `pre-merge-checks`, `commit`, `helper`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, the `--json` envelope, and the pre-commit hooks.
+    * **Experimental (outside semver):** `capabilities`, `schema`, `templates`, `mcp`, `graph`, `release`, `context`, `init --agents`, and `inspect --impact`.
+    * **Deferred (present in the code, not supported):** `migrate`, SARIF output, fleet aggregation, the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`), and org template packs.
+    <!-- END GENERATED: tiers -->

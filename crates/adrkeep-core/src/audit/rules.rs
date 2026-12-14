@@ -10,11 +10,11 @@ use crate::dates::{days_between, parse_ymd, Date};
 
 use crate::config::ResolvedConfig;
 use crate::lifecycle::dag::SupersessionGraph;
-use crate::models::{AdrRecord, AdrStatus, AuditFinding, AuditSeverity, FormatVersion};
+use crate::models::{AdrRecord, AdrStatus, AuditFinding, AuditSeverity, FormatVersion, IdStrategy};
 use crate::parser::frontmatter_v2::{
     find_yaml_key_line, has_frontmatter_prefix, split_frontmatter,
 };
-use crate::slug::slugify;
+use crate::slug::{slug_matches_title, title_slug};
 use crate::templates::schema::FieldType;
 use crate::templates::{resolve_archetype, ResolvedArchetype};
 
@@ -30,6 +30,10 @@ pub(crate) struct ParsedAuditDoc {
 
 impl ParsedAuditDoc {
     pub(crate) fn from_raw(record: AdrRecord, raw: String) -> Self {
+        let raw = match raw.strip_prefix(crate::parser::UTF8_BOM) {
+            Some(rest) => rest.to_string(),
+            None => raw,
+        };
         let mut yaml_slice = String::new();
         let mut yaml_start_line = 1usize;
         let mut yaml_end_line = 0usize;
@@ -143,7 +147,7 @@ pub(crate) fn check_duplicate_ids(docs: &[ParsedAuditDoc], out: &mut Vec<AuditFi
                     1,
                     false,
                     format!("Duplicate numeric ADR ID '{id}'."),
-                    "Assign unique sequential 4-digit IDs to each ADR file.",
+                    crate::lifecycle::DUPLICATE_ID_HINT,
                 ));
             }
         }
@@ -173,7 +177,12 @@ pub(crate) fn check_adr002(
         return;
     }
 
-    if rec.numeric_id.is_some() && rec.frontmatter.status == AdrStatus::Proposed {
+    // Sequential ids are assigned at `propose`, so a numbered proposed record is expected there;
+    // `ADR006` still blocks merging it.
+    if rec.numeric_id.is_some()
+        && rec.frontmatter.status == AdrStatus::Proposed
+        && cfg.id_strategy != IdStrategy::Sequential
+    {
         out.push(finding(
             "ADR002",
             AuditSeverity::Error,
@@ -186,8 +195,8 @@ pub(crate) fn check_adr002(
     }
 
     if check_slug_drift && (rec.numeric_id.is_some() || rec.is_draft_xxxx) {
-        let expected_slug = slugify(&rec.title);
-        if !expected_slug.is_empty() && rec.slug != expected_slug {
+        let expected_slug = title_slug(&rec.title);
+        if !expected_slug.is_empty() && !slug_matches_title(&rec.slug, &rec.title) {
             let grandfathered = is_record_grandfathered(rec, cfg);
             out.push(finding(
                 "ADR002",
@@ -387,18 +396,13 @@ fn check_adr005(
 ) {
     // Skip frontmatter YAML lines and fenced code blocks (` ``` ` / ` ~~~ `) so code
     // snippets or config examples mentioning `TODO`/`YYYY-MM-DD` are not flagged.
-    let mut in_fence = false;
+    let mut fence: Option<Fence> = None;
     for (idx, line) in doc.raw.lines().enumerate() {
         let line_num = idx + 1;
         if line_num <= doc.yaml_end_line {
             continue;
         }
-        let trimmed = line.trim_start();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_fence = !in_fence;
-            continue;
-        }
-        if in_fence {
+        if advance_fence(&mut fence, line) || fence.is_some() {
             continue;
         }
         if let Some(tok) = placeholders
@@ -498,7 +502,15 @@ pub(crate) fn check_record_archetype_placeholders_and_dates(
                 }
             }
             validate_ttl_and_sections(doc, &arch, grandfathered, out);
-            check_adr005(doc, &arch.schema.forbid_placeholders, grandfathered, out);
+            let mut forbidden = arch.schema.forbid_placeholders.clone();
+            if rec.frontmatter.status == AdrStatus::Accepted {
+                forbidden.extend(
+                    crate::templates::schema::DRAFT_PROSE_PLACEHOLDERS
+                        .iter()
+                        .map(|t| (*t).to_string()),
+                );
+            }
+            check_adr005(doc, &forbidden, grandfathered, out);
             check_adr007_and_adr008(doc, cfg, today, arch.schema.max_ttl_days.is_some(), out);
         }
         Err(_) => {
@@ -515,6 +527,114 @@ pub(crate) fn check_record_archetype_placeholders_and_dates(
             check_adr007_and_adr008(doc, cfg, today, false, out);
         }
     }
+}
+
+/// An open fenced code block: marker character and opening length (CommonMark).
+#[derive(Clone, Copy)]
+pub(crate) struct Fence {
+    ch: char,
+    len: usize,
+}
+
+/// Feeds one line to the fence tracker. Returns true when the line is itself a
+/// fence marker (opening or closing). A closing marker must repeat the opening
+/// character, be at least as long, and carry no trailing text.
+pub(crate) fn advance_fence(fence: &mut Option<Fence>, line: &str) -> bool {
+    let trimmed = line.trim();
+    let Some(ch) = trimmed.chars().next().filter(|c| *c == '`' || *c == '~') else {
+        return false;
+    };
+    let len = trimmed.chars().take_while(|c| *c == ch).count();
+    if len < 3 {
+        return false;
+    }
+    match *fence {
+        Some(open) => {
+            if open.ch == ch && len >= open.len && trimmed.chars().all(|c| c == ch) {
+                *fence = None;
+                return true;
+            }
+            false
+        }
+        None => {
+            *fence = Some(Fence { ch, len });
+            true
+        }
+    }
+}
+
+// A `superseded` record with no `superseded_by` hides which decision replaced it; the
+// lifecycle `supersede` command always writes the link, so its absence means a hand edit.
+pub(crate) fn check_superseded_has_successor(docs: &[ParsedAuditDoc], out: &mut Vec<AuditFinding>) {
+    for doc in docs {
+        let rec = &doc.record;
+        if rec.frontmatter.status == AdrStatus::Superseded
+            && rec.frontmatter.superseded_by.is_none()
+        {
+            out.push(finding(
+                "ADR009",
+                AuditSeverity::Error,
+                rec,
+                doc.yaml_key_line("status", doc.title_line),
+                false,
+                "Record is superseded but names no successor in superseded_by.",
+                "Run `adrkeep supersede <old> <new>` instead of editing the status by hand.",
+            ));
+        }
+    }
+}
+
+// `index` regenerates `<records_dir>/index.md`; a committed index that no longer matches
+// the records means an ADR was added, retitled, or re-statused without the lifecycle.
+pub(crate) fn check_index_drift(
+    repo_root: &Path,
+    records_dir: &Path,
+    docs: &[ParsedAuditDoc],
+    out: &mut Vec<AuditFinding>,
+) {
+    let index_path = records_dir.join("index.md");
+    let finding = |message: String, remediation_hint: &str| AuditFinding {
+        rule_id: "ADR012".to_string(),
+        severity: AuditSeverity::Warning,
+        file_path: crate::lifecycle::rel_path(repo_root, &index_path),
+        adr_id: None,
+        line_start: 1,
+        line_end: 1,
+        is_grandfathered: false,
+        message,
+        remediation_hint: remediation_hint.to_string(),
+    };
+    let on_disk = match std::fs::read_to_string(&index_path) {
+        Ok(text) => text,
+        // No index is fine: repositories that never ran `adrkeep index` have none.
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
+        Err(err) => {
+            out.push(finding(
+                format!("index.md could not be read: {err}."),
+                "Make index.md a readable UTF-8 file, e.g. by running `adrkeep index`.",
+            ));
+            return;
+        }
+    };
+    let include_mermaid = on_disk.contains("```mermaid");
+    let records: Vec<AdrRecord> = docs.iter().map(|d| d.record.clone()).collect();
+    let expected = crate::lifecycle::index::render_index_markdown(&records, include_mermaid);
+    if normalize_newlines(&on_disk) != normalize_newlines(&expected) {
+        out.push(finding(
+            "index.md does not match the ADR records.".to_string(),
+            "Run `adrkeep index` and commit the result.",
+        ));
+    }
+}
+
+fn normalize_newlines(text: &str) -> String {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut out: String = text
+        .lines()
+        .map(|l| format!("{}\n", l.trim_end()))
+        .collect();
+    out.truncate(out.trim_end_matches('\n').len());
+    out
 }
 
 // Verifies Invariant I2 across all parsed records: missing targets, asymmetric
@@ -541,8 +661,12 @@ pub(crate) fn check_supersession_links(docs: &[ParsedAuditDoc], out: &mut Vec<Au
                     "Point superseded_by to an existing numbered ADR.",
                 )),
                 Some(succ) => {
+                    // MADR 2.1.2 (pyadr) records supersession only on the old record, so a
+                    // Format v1 successor without a back-link is valid; v2 stays symmetric.
+                    let successor_is_v1 = succ.record.format_version == FormatVersion::V1Madr2;
                     if let Some(ref cur_id) = rec.numeric_id {
-                        if !succ.record.frontmatter.supersedes.contains(cur_id) {
+                        if !successor_is_v1 && !succ.record.frontmatter.supersedes.contains(cur_id)
+                        {
                             out.push(finding(
                                 "ADR009",
                                 AuditSeverity::Error,

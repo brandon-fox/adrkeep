@@ -56,6 +56,11 @@
           "key_consequences": {
             "type": "array",
             "items": { "type": "string" }
+          },
+          "supersedes": {
+            "description": "IDs this decision replaced. Omitted when empty.",
+            "type": "array",
+            "items": { "type": "string" }
           }
         }
       }

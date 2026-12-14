@@ -1,8 +1,8 @@
 # Auditing & CI Governance
 
-`adrkeep audit` runs eleven static checks (`ADR001`–`ADR011`) across your ADR directory, archetype schemas, `affects:` path globs, and source code citations in a single `.gitignore`-aware pass.
+`adrkeep audit` runs static checks (`ADR001`–`ADR011`, `ADR014`, `ADR015`) across your ADR directory, archetype schemas, `affects:` path globs, and source code citations in a single `.gitignore`-aware pass.
 
-## Rule Catalog (`ADR001`–`ADR011`)
+## Rule Catalog
 
 | Rule ID | Name | Default Severity | Grandfatherable? | What It Checks |
 | :--- | :--- | :--- | :--- | :--- |
@@ -10,20 +10,22 @@
 | `ADR002` | Filename / Slug Drift | `error` | Slug drift only (`--fix`) | Prefix disagrees with status (`XXXX-` vs `NNNN-`) or filename slug mismatches `# <Title>`. |
 | `ADR003` | Missing Core Metadata | `error` | No | Unclosed YAML fence, missing H1 title, unrecognized status, or invalid ISO-8601 `YYYY-MM-DD` date. |
 | `ADR004` | Archetype Schema Violation | `error` | Yes | Unknown archetype, missing/empty required frontmatter key, `max_ttl_days` breach (`Invariant I5`), invalid glob, or missing required `##` heading. |
-| `ADR005` | Unfilled Boilerplate | `error` | Yes | Template placeholders (`TBD`, `TODO`, `YYYY-MM-DD`, `[short title`, `[Describe`, `[option 1]`) outside fenced code blocks. |
+| `ADR005` | Unfilled Boilerplate | `error` | Yes | Template placeholders (`TBD`, `TODO`, `YYYY-MM-DD`, `[short title`, `[Describe`, `[option 1]`) outside fenced code blocks. An accepted record also fails on the prose `propose` writes when you give no context, decision or consequences. |
 | `ADR006` | Proposed ADR on Protected Branch | `error` (`--pre-merge`) | No | Blocks merging `proposed` or `XXXX-` drafts under `--pre-merge` (`git adr pre-merge-checks`). |
 | `ADR007` | Stale Proposal | `warning` | No | `proposed` ADR older than `max_proposed_age_days` (default `30`). |
 | `ADR008` | Expired Decision or Waiver | `error` / `warning` | No | `accepted` record where `review_after < today` (`error` if archetype sets `max_ttl_days`, else `warning`). |
 | `ADR009` | Broken or Cyclic Supersession Link | `error` | No | Missing target ID, asymmetric `superseded_by` / `supersedes` link, non-accepted successor, or cycle (`Invariant I2`). |
 | `ADR010` | Dead `affects` Path Glob | `warning` | Yes | Frontmatter `affects:` glob pattern matches zero non-ignored repository files. |
 | `ADR011` | Stale In-Code Reference | `warning` | No | Source comment matching `ADR-NNNN` cites a `rejected`, `deprecated`, `superseded`, or nonexistent ADR. |
+| `ADR014` | Template Decision Drift | `error` | No | `default_archetype` differs from the live `decides: template` record, two are live, or the named template is unknown. Silent in a repository with no template record. Also reports `ADR004` for a record that ignores the template in force at its ID. |
+| `ADR015` | Empty Required Section | `error` | Yes | An accepted Format v2 record has a required section with no text outside comments and code fences. |
 
 ---
 
 ## Execution Modes & Auto-Fix
 
 ```bash
-# Full governance check (ADR001-ADR011, excluding ADR006 draft blocker)
+# Full governance check (ADR001-ADR013, excluding ADR006 draft blocker)
 adrkeep audit
 
 # Pre-merge branch gate (enables ADR006; fails on proposed / XXXX- drafts)

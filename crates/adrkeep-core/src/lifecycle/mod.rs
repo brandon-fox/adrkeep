@@ -10,8 +10,9 @@
 pub mod baseline_audit;
 pub mod dag;
 pub mod index;
+pub mod lock;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -26,10 +27,10 @@ use crate::models::{
 };
 use crate::parser::lines::parse_filename_identity;
 use crate::parser::writer::{
-    apply_patch, atomic_write_str, migrate_v1_to_v2, stage_temp_file, MutationPatch,
+    apply_patch, atomic_create_str_like, atomic_write_str, migrate_v1_to_v2, stage_temp_file,
+    stage_temp_file_like, MutationPatch,
 };
 use crate::parser::{discover_adr_files, parse_adr_file, resolve_adr_target, ParseError};
-use crate::slug::slugify;
 use crate::templates::{render_archetype, resolve_archetype, TemplateError, TemplateRenderContext};
 
 use dag::SupersessionGraph;
@@ -76,12 +77,64 @@ pub enum LifecycleError {
     /// Computed numeric ID collides with an existing file (`ADR001` / Invariant I1).
     #[error("duplicate ADR ID collision '{numeric_id}' at '{path}'")]
     DuplicateId { numeric_id: String, path: String },
+    /// Two or more records share a numeric ID, so any answer keyed by ID would be partial
+    /// (`ADR001`, Invariant I1). Each entry is one ID and every file that carries it.
+    #[error(
+        "duplicate ADR IDs make the record set ambiguous: {}",
+        describe_collisions(collisions)
+    )]
+    AmbiguousRecordSet {
+        collisions: Vec<(String, Vec<String>)>,
+    },
     /// Underlying `git` CLI error during branch/stage/commit automation.
     #[error(transparent)]
     Git(#[from] GitError),
     /// Caller supplied invalid or incomplete arguments (exit code `2`).
     #[error("{message}")]
     InvalidInput { message: String, hint: String },
+    /// Effective `records_dir` is not a directory, so an audit would check nothing (exit code `2`).
+    #[error("records_dir '{path}' does not exist or is not a directory")]
+    RecordsDirMissing { path: String },
+}
+
+/// Remediation for duplicate numeric IDs: there is no renumber command, so it is a manual fix.
+pub const DUPLICATE_ID_HINT: &str = "Rename all but one file of each pair to an unused 4-digit ID by hand, \
+update `supersedes` / `superseded_by` / `relates_to` references and `ADR-NNNN` citations in source comments \
+that meant the renamed record, then rerun `adrkeep audit`.";
+
+fn describe_collisions(collisions: &[(String, Vec<String>)]) -> String {
+    collisions
+        .iter()
+        .map(|(id, paths)| format!("{id} ({})", paths.join(", ")))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// Fails closed with [`LifecycleError::AmbiguousRecordSet`] when any numeric ID is carried by
+/// more than one record, so ID-keyed answers (context, graph) are never silently partial.
+pub fn ensure_unique_ids(records: &[AdrRecord]) -> Result<(), LifecycleError> {
+    let mut by_id: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for rec in records {
+        if let Some(ref id) = rec.numeric_id {
+            by_id
+                .entry(id.as_str())
+                .or_default()
+                .push(rec.file_path.clone());
+        }
+    }
+    let collisions: Vec<(String, Vec<String>)> = by_id
+        .into_iter()
+        .filter(|(_, paths)| paths.len() > 1)
+        .map(|(id, mut paths)| {
+            paths.sort();
+            (id.to_string(), paths)
+        })
+        .collect();
+    if collisions.is_empty() {
+        Ok(())
+    } else {
+        Err(LifecycleError::AmbiguousRecordSet { collisions })
+    }
 }
 
 fn simple_diag(code: &str, file_path: Option<String>, message: String, hint: &str) -> Diagnostic {
@@ -104,13 +157,15 @@ impl LifecycleError {
             Self::InvalidStateTransition { .. }
             | Self::AlreadyExists { .. }
             | Self::DagViolation { .. }
-            | Self::DuplicateId { .. } => 1,
+            | Self::DuplicateId { .. }
+            | Self::AmbiguousRecordSet { .. } => 1,
             Self::Io { .. }
             | Self::Template(_)
             | Self::NoProposedAdr
             | Self::AmbiguousProposedAdr { .. }
             | Self::Git(_)
-            | Self::InvalidInput { .. } => 2,
+            | Self::InvalidInput { .. }
+            | Self::RecordsDirMissing { .. } => 2,
         }
     }
 
@@ -163,6 +218,14 @@ impl LifecycleError {
                 self.to_string(),
                 "Resolve duplicate numeric IDs with distinct 4-digit prefixes.",
             ),
+            Self::AmbiguousRecordSet { collisions } => simple_diag(
+                "ADR001",
+                collisions
+                    .first()
+                    .and_then(|(_, paths)| paths.first().cloned()),
+                self.to_string(),
+                DUPLICATE_ID_HINT,
+            ),
             Self::Git(_) => simple_diag(
                 "GIT_ERROR",
                 None,
@@ -172,6 +235,12 @@ impl LifecycleError {
             Self::InvalidInput { hint, .. } => {
                 simple_diag("INVALID_INPUT", None, self.to_string(), hint)
             }
+            Self::RecordsDirMissing { path } => simple_diag(
+                "CONFIG_ERROR",
+                Some(path.clone()),
+                self.to_string(),
+                "Fix `records_dir` in your adrkeep config, pass `--records-dir`, or run `adrkeep init`.",
+            ),
         }
     }
 }
@@ -185,10 +254,14 @@ pub struct DraftInput {
     pub context: Option<String>,
     pub decision: Option<String>,
     pub consequences: Option<String>,
+    pub options: Vec<String>,
+    pub drivers: Vec<String>,
     pub owners: Vec<String>,
     pub deciders: Vec<String>,
     pub tags: Vec<String>,
     pub affects: Vec<String>,
+    /// Archetype chosen by a `template-decision` record.
+    pub template: Option<String>,
 }
 
 pub(crate) fn today_iso() -> String {
@@ -206,16 +279,138 @@ pub(crate) fn rel_path(repo_root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
+/// Re-checks, right before a write, that `path`'s parent still resolves inside the repository,
+/// so a `records_dir` swapped for an outside symlink after config validation is refused.
+pub(crate) fn ensure_inside_repo(repo_root: &Path, path: &Path) -> Result<(), LifecycleError> {
+    let parent = path.parent().unwrap_or(repo_root);
+    let io = |source| LifecycleError::Io {
+        path: parent.display().to_string(),
+        source,
+    };
+    let canon_parent = parent.canonicalize().map_err(io)?;
+    let canon_root = repo_root.canonicalize().map_err(io)?;
+    if canon_parent.starts_with(&canon_root) {
+        Ok(())
+    } else {
+        Err(LifecycleError::Parse(ParseError::PathTraversal {
+            query: path.display().to_string(),
+            records_dir: canon_root.display().to_string(),
+        }))
+    }
+}
+
 pub(crate) fn atomic_write_rel(
     repo_root: &Path,
     path: &Path,
     content: &str,
 ) -> Result<String, LifecycleError> {
+    ensure_inside_repo(repo_root, path)?;
     atomic_write_str(path, content).map_err(|source| LifecycleError::Io {
         path: path.display().to_string(),
         source,
     })?;
     Ok(rel_path(repo_root, path))
+}
+
+/// Takes the ID-allocation lock when `records_dir` exists; a missing directory fails later
+/// with the caller's own, clearer error.
+fn lock_records(records_dir: &Path) -> Result<Option<lock::RecordsLock>, LifecycleError> {
+    if records_dir.is_dir() {
+        lock::RecordsLock::acquire(records_dir).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+/// Creates `path` (which must not exist) with `like`'s permissions, never overwriting a file
+/// that appeared after the caller's existence check.
+fn create_new_rel(
+    repo_root: &Path,
+    path: &Path,
+    like: Option<&Path>,
+    content: &str,
+) -> Result<String, LifecycleError> {
+    ensure_inside_repo(repo_root, path)?;
+    atomic_create_str_like(path, like, content).map_err(|source| {
+        if source.kind() == std::io::ErrorKind::AlreadyExists {
+            LifecycleError::AlreadyExists {
+                path: rel_path(repo_root, path),
+            }
+        } else {
+            LifecycleError::Io {
+                path: path.display().to_string(),
+                source,
+            }
+        }
+    })?;
+    Ok(rel_path(repo_root, path))
+}
+
+/// Rejects control characters (including CR/LF, ESC and C1 codes) in a single-line field, so
+/// a value can neither add Format v1 metadata bullets nor carry terminal escape sequences.
+pub fn validate_single_line(field: &str, value: &str) -> Result<(), LifecycleError> {
+    validate_text(field, value, false)
+}
+
+fn validate_text(field: &str, value: &str, multi_line: bool) -> Result<(), LifecycleError> {
+    // In multi-line fields a CR is allowed only as part of a CRLF line ending; a lone CR
+    // would let terminal output overwrite the start of a line.
+    let mut chars = value.chars().peekable();
+    let mut bad = None;
+    while let Some(c) = chars.next() {
+        let allowed =
+            multi_line && (matches!(c, '\n' | '\t') || (c == '\r' && chars.peek() == Some(&'\n')));
+        if c.is_control() && !allowed {
+            bad = Some(c);
+            break;
+        }
+    }
+    match bad {
+        None => Ok(()),
+        Some(c) => Err(LifecycleError::InvalidInput {
+            message: format!(
+                "{field} contains control character U+{:04X}, which is not allowed",
+                u32::from(c)
+            ),
+            hint: if multi_line {
+                "Remove escape and other control characters; newlines and tabs are fine here."
+                    .to_string()
+            } else {
+                "Use a single line of plain text without newlines or escape characters.".to_string()
+            },
+        }),
+    }
+}
+
+fn validate_draft_input(draft: &DraftInput) -> Result<(), LifecycleError> {
+    for (field, value) in [
+        ("archetype", draft.archetype.as_deref()),
+        ("review_after", draft.review_after.as_deref()),
+    ] {
+        if let Some(v) = value {
+            validate_text(field, v, false)?;
+        }
+    }
+    for (field, value) in [
+        ("context", draft.context.as_deref()),
+        ("decision", draft.decision.as_deref()),
+        ("consequences", draft.consequences.as_deref()),
+    ] {
+        if let Some(v) = value {
+            validate_text(field, v, true)?;
+        }
+    }
+    for (field, items) in [
+        ("owners", &draft.owners),
+        ("deciders", &draft.deciders),
+        ("tags", &draft.tags),
+        ("affects", &draft.affects),
+    ] {
+        for item in items {
+            validate_text(field, item, false)?;
+        }
+    }
+    Ok(())
 }
 
 fn read_str(path: &Path) -> Result<String, LifecycleError> {
@@ -266,7 +461,7 @@ fn next_numeric_id(records_dir: &Path) -> Result<u32, LifecycleError> {
 
 fn non_empty_slug(rec: &AdrRecord) -> String {
     if rec.slug.is_empty() {
-        slugify(&rec.title)
+        crate::slug::filename_slug(&rec.title)
     } else {
         rec.slug.clone()
     }
@@ -301,12 +496,111 @@ fn render_adr_via_template(
         consequences: draft.consequences.clone().unwrap_or_else(|| {
             "List positive, negative, and operational consequences.".to_string()
         }),
+        options: if draft.options.is_empty() {
+            vec![title.to_string()]
+        } else {
+            draft.options.clone()
+        },
+        drivers: draft.drivers.clone(),
+        template: draft.template.clone(),
     };
     Ok(render_archetype(&resolved, &ctx)?)
 }
 
 fn legacy_template_v1() -> &'static str {
     "# [short title of solved problem and solution]\n\n* Status: proposed\n* Deciders: [list everyone involved in the decision]\n* Date: YYYY-MM-DD\n\n## Context and Problem Statement\n\n[Describe the context and problem statement.]\n\n## Decision Outcome\n\nChosen option: \"[option 1]\", because [justification].\n"
+}
+
+/// Writes accepted `0001` naming the chosen template, only when the log holds nothing but `0000`.
+fn write_axiom_template_record(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    records_dir: &Path,
+    affected: &mut Vec<String>,
+) -> Result<bool, LifecycleError> {
+    let records = scan_all_records(repo_root, records_dir)?;
+    if records.iter().any(is_live_template_decision) {
+        return Ok(true);
+    }
+    let only_axiom = records
+        .iter()
+        .all(|r| r.numeric_id.as_deref() == Some("0000"));
+    if !only_axiom {
+        return Ok(false);
+    }
+    let name = cfg.default_archetype.as_str();
+    let title = format!("Use {name} as the ADR template");
+    let path = records_dir.join(format!("0001-{}.md", crate::slug::filename_slug(&title)));
+    if path.exists() {
+        return Ok(true);
+    }
+    let draft = template_decision_draft(
+        repo_root,
+        cfg,
+        &DraftInput {
+            template: Some(name.to_string()),
+            ..Default::default()
+        },
+    )?;
+    let body = render_adr_via_template(
+        repo_root,
+        cfg,
+        TEMPLATE_DECISION,
+        &title,
+        AdrStatus::Accepted,
+        &today_iso(),
+        &draft,
+    )?;
+    affected.push(atomic_write_rel(repo_root, &path, &body)?);
+    Ok(true)
+}
+
+const TEMPLATE_DECISION: &str = "template-decision";
+
+/// Checks that `template` names a usable Format v2 archetype and returns the trimmed name.
+fn check_template_choice<'a>(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    template: Option<&'a str>,
+) -> Result<&'a str, LifecycleError> {
+    let name = template
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .ok_or_else(|| LifecycleError::InvalidInput {
+            message: "A template-decision record needs the template it chooses.".to_string(),
+            hint: "Pass `--template <name>` (see `adrkeep templates list`).".to_string(),
+        })?;
+    let resolved = resolve_archetype(repo_root, cfg, name)?;
+    if resolved.format != FormatVersion::V2Frontmatter || name == TEMPLATE_DECISION {
+        return Err(LifecycleError::InvalidInput {
+            message: format!("Template '{name}' cannot be the repository ADR template."),
+            hint: "Choose a Format v2 archetype from `adrkeep templates list`.".to_string(),
+        });
+    }
+    Ok(name)
+}
+
+/// Validates `--template` for a `template-decision` draft and fills prose that names the choice.
+fn template_decision_draft(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    draft: &DraftInput,
+) -> Result<DraftInput, LifecycleError> {
+    let name = check_template_choice(repo_root, cfg, draft.template.as_deref())?;
+    let mut out = draft.clone();
+    out.template = Some(name.to_string());
+    out.context.get_or_insert_with(|| {
+        format!(
+            "Every ADR in this repository follows one template, and this record names it ({name})."
+        )
+    });
+    out.decision
+        .get_or_insert_with(|| format!("Use the `{name}` template for new ADRs."));
+    out.consequences.get_or_insert_with(|| {
+        "New ADRs are validated against this template. Earlier records keep the template they were written under."
+            .to_string()
+    });
+    Ok(out)
 }
 
 /// Initializes `<records_dir>`, `0000-record-architecture-decisions.md` (if absent),
@@ -391,6 +685,16 @@ pub fn init_repo(
         primary_record = Some(parse_adr_file(repo_root, &adr0000_path)?);
     }
 
+    let mut hint = None;
+    if format == FormatVersion::V2Frontmatter
+        && !write_axiom_template_record(repo_root, cfg, &records_dir, &mut affected)?
+    {
+        hint = Some(
+            "note: this log has no template ADR. Record one with `adrkeep propose --type template-decision --template <name>`, then `adrkeep accept`."
+                .to_string(),
+        );
+    }
+
     let index_rel = write_index_file(repo_root, &records_dir, false)?;
     affected.push(index_rel.clone());
 
@@ -399,12 +703,15 @@ pub fn init_repo(
         records_dir: cfg.records_dir.clone(),
         affected_files: affected,
         removed_files: Vec::new(),
+        output: hint.map(|h| match primary_record.as_ref() {
+            Some(rec) => format!("init: 0000 (accepted) -> {}\n{h}", rec.file_path),
+            None => format!("init: log already has records\n{h}"),
+        }),
         primary_record,
         secondary_record: None,
         index_path: Some(index_rel),
         git_branch: None,
         git_commit: None,
-        output: None,
     })
 }
 
@@ -436,6 +743,27 @@ fn infer_repo_format(
     FormatVersion::V2Frontmatter
 }
 
+/// Checks a proposal's title and draft text, returning the trimmed title and its filename slug.
+///
+/// Callers that act before writing (such as cutting a branch) run this first so a rejected
+/// proposal changes nothing.
+pub fn validate_proposal<'a>(
+    title: &'a str,
+    draft: &DraftInput,
+) -> Result<(&'a str, String), LifecycleError> {
+    let trimmed_title = title.trim();
+    validate_single_line("title", trimmed_title)?;
+    validate_draft_input(draft)?;
+    let slug = crate::slug::filename_slug(trimmed_title);
+    if slug.is_empty() {
+        return Err(LifecycleError::InvalidInput {
+            message: format!("Title '{title}' yields an empty ASCII slug."),
+            hint: "Provide a descriptive ADR title containing alphanumeric words.".to_string(),
+        });
+    }
+    Ok((trimmed_title, slug))
+}
+
 /// Renders and creates a new `proposed` ADR (`XXXX-<slug>.md` or sequential `NNNN-<slug>.md`).
 ///
 /// Refreshes `index.md` automatically if one already exists in `<records_dir>`.
@@ -446,20 +774,15 @@ pub fn propose_adr(
     draft: &DraftInput,
     format_override: Option<FormatVersion>,
 ) -> Result<LifecycleReport, LifecycleError> {
-    let trimmed_title = title.trim();
-    let slug = slugify(trimmed_title);
-    if slug.is_empty() {
-        return Err(LifecycleError::InvalidInput {
-            message: format!("Title '{title}' yields an empty ASCII slug."),
-            hint: "Provide a descriptive ADR title containing alphanumeric words.".to_string(),
-        });
-    }
+    let (trimmed_title, slug) = validate_proposal(title, draft)?;
 
     let records_dir = repo_root.join(&cfg.records_dir);
     fs::create_dir_all(&records_dir).map_err(|source| LifecycleError::Io {
         path: records_dir.display().to_string(),
         source,
     })?;
+
+    let _lock = lock_records(&records_dir)?;
 
     let format = infer_repo_format(repo_root, &records_dir, cfg, format_override);
     let archetype_name = match draft
@@ -471,6 +794,14 @@ pub fn propose_adr(
         Some(explicit) => explicit,
         None if format == FormatVersion::V1Madr2 => "legacy-madr2",
         None => cfg.default_archetype.as_str(),
+    };
+
+    let template_draft;
+    let draft = if archetype_name == TEMPLATE_DECISION {
+        template_draft = template_decision_draft(repo_root, cfg, draft)?;
+        &template_draft
+    } else {
+        draft
     };
 
     let filename = match cfg.id_strategy {
@@ -496,7 +827,7 @@ pub fn propose_adr(
         &today_iso(),
         draft,
     )?;
-    let mut affected = vec![atomic_write_rel(repo_root, &target, &content)?];
+    let mut affected = vec![create_new_rel(repo_root, &target, None, &content)?];
     let primary = parse_adr_file(repo_root, &target)?;
 
     let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
@@ -575,15 +906,28 @@ pub fn transition_proposed(
     }
 
     let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
     let src_path = match target {
         Some(q) if is_draft_placeholder(q) => {
             resolve_sole_path(repo_root, &records_dir, |rec| rec.is_draft_xxxx)?
         }
         Some(q) => resolve_adr_target(repo_root, &records_dir, q)?,
-        None => resolve_sole_proposed_path(repo_root, &records_dir)?,
+        None => match resolve_sole_proposed_path(repo_root, &records_dir) {
+            Err(LifecycleError::NoProposedAdr) if new_status == AdrStatus::Accepted => {
+                // No draft left: an interrupted template switch may be waiting to finish.
+                pending_template_switch(repo_root, cfg, &records_dir)?
+            }
+            other => other?,
+        },
     };
 
     let rec = parse_adr_file(repo_root, &src_path)?;
+    if new_status == AdrStatus::Accepted && is_live_template_decision(&rec) {
+        // An earlier `accept` stopped after writing this record: finish the switch.
+        let mut report = finish_template_switch(repo_root, cfg, &rec)?;
+        report.action = "accept".to_string();
+        return Ok(report);
+    }
     if rec.frontmatter.status != AdrStatus::Proposed {
         return Err(LifecycleError::InvalidStateTransition {
             id_or_path: rec.file_path,
@@ -591,6 +935,19 @@ pub fn transition_proposed(
             attempted_action: new_status.as_str().to_string(),
             hint: "Only proposed ADRs can be accepted or rejected.".to_string(),
         });
+    }
+
+    if new_status == AdrStatus::Accepted && rec.frontmatter.decides.as_deref() == Some("template") {
+        // The draft may have been hand-edited: refuse before any file is written.
+        check_template_choice(repo_root, cfg, rec.frontmatter.template.as_deref())?;
+        if repo_root.join(".adr").exists() && !repo_root.join(".adr.toml").exists() {
+            return Err(LifecycleError::InvalidInput {
+                message: "A legacy `.adr` file configures this repository, so the template cannot be recorded."
+                    .to_string(),
+                hint: "Create `.adr.toml` (or run `adrkeep config set default_archetype <name>`), then accept again."
+                    .to_string(),
+            });
+        }
     }
 
     let dest_path = if rec.numeric_id.is_some() {
@@ -620,7 +977,12 @@ pub fn transition_proposed(
     let updated = apply_patch(&raw, rec.format_version, &patch)?;
     // Write the numbered destination first, then unlink `XXXX-<slug>.md` so a crash
     // or disk error never leaves both files missing.
-    let mut affected = vec![atomic_write_rel(repo_root, &dest_path, &updated)?];
+    let written = if dest_path == src_path {
+        atomic_write_rel(repo_root, &dest_path, &updated)?
+    } else {
+        create_new_rel(repo_root, &dest_path, Some(&src_path), &updated)?
+    };
+    let mut affected = vec![written];
     let mut removed = Vec::new();
     if dest_path != src_path {
         fs::remove_file(&src_path).map_err(|source| LifecycleError::Io {
@@ -630,6 +992,15 @@ pub fn transition_proposed(
         removed.push(rel_path(repo_root, &src_path));
     }
 
+    let accepted = parse_adr_file(repo_root, &dest_path)?;
+    let mut secondary = None;
+    if new_status == AdrStatus::Accepted
+        && accepted.frontmatter.decides.as_deref() == Some("template")
+    {
+        let switched = finish_template_switch(repo_root, cfg, &accepted)?;
+        affected.extend(switched.affected_files);
+        secondary = switched.secondary_record;
+    }
     let primary = parse_adr_file(repo_root, &dest_path)?;
     let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
     if let Some(ref idx) = index_path {
@@ -648,7 +1019,117 @@ pub fn transition_proposed(
         affected_files: affected,
         removed_files: removed,
         primary_record: Some(primary),
-        secondary_record: None,
+        secondary_record: secondary,
+        index_path,
+        git_branch: None,
+        git_commit: None,
+        output: None,
+    })
+}
+
+/// The newest live template record when a switch is unfinished: it is not the configured
+/// template, or an older live template record still stands beside it.
+fn pending_template_switch(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    records_dir: &Path,
+) -> Result<PathBuf, LifecycleError> {
+    let mut live: Vec<AdrRecord> = scan_all_records(repo_root, records_dir)?
+        .into_iter()
+        .filter(is_live_template_decision)
+        .collect();
+    live.sort_by(|a, b| a.numeric_id.cmp(&b.numeric_id));
+    match live.last() {
+        Some(newest)
+            if live.len() > 1
+                || newest.frontmatter.template.as_deref()
+                    != Some(cfg.default_archetype.as_str()) =>
+        {
+            Ok(repo_root.join(&newest.file_path))
+        }
+        _ => Err(LifecycleError::NoProposedAdr),
+    }
+}
+
+/// True for an accepted template record whose switch is not complete: it is not yet the
+/// configured template, or an older live template record still stands.
+fn is_live_template_decision(rec: &AdrRecord) -> bool {
+    rec.frontmatter.status == AdrStatus::Accepted
+        && rec.frontmatter.decides.as_deref() == Some("template")
+        && rec.frontmatter.superseded_by.is_none()
+}
+
+/// Completes a template switch in order: supersede the previous live template record, then
+/// write `default_archetype` to `.adr.toml` last. Each write is atomic; the sequence is not,
+/// and every step is skipped when already done, so re-running `accept` finishes it.
+fn finish_template_switch(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    new_rec: &AdrRecord,
+) -> Result<LifecycleReport, LifecycleError> {
+    let records_dir = repo_root.join(&cfg.records_dir);
+    let Some(template) = new_rec.frontmatter.template.clone() else {
+        return Err(LifecycleError::InvalidInput {
+            message: format!(
+                "{} has `decides: template` but no `template`.",
+                new_rec.file_path
+            ),
+            hint: "Add `template: <archetype>` to its frontmatter.".to_string(),
+        });
+    };
+    let new_id = new_rec.numeric_id.clone().unwrap_or_default();
+    let mut affected = Vec::new();
+    let mut secondary = None;
+
+    let previous = scan_all_records(repo_root, &records_dir)?
+        .into_iter()
+        .find(|r| {
+            is_live_template_decision(r)
+                && r.numeric_id.is_some()
+                && r.numeric_id != new_rec.numeric_id
+                && r.numeric_id.as_deref() < Some(new_id.as_str())
+        });
+    if let Some(old) = previous {
+        let old_id = old.numeric_id.clone().unwrap_or_default();
+        // The caller (`transition_proposed`) already holds the records lock.
+        let done = supersede_adr_locked(repo_root, cfg, &old_id, &new_id, false)?;
+        affected.extend(done.affected_files);
+        secondary = done.primary_record;
+    }
+
+    let toml_path = repo_root.join(".adr.toml");
+    let mut doc: toml_edit::DocumentMut = if toml_path.exists() {
+        read_str(&toml_path)?
+            .parse()
+            .map_err(|err: toml_edit::TomlError| LifecycleError::InvalidInput {
+                message: format!(".adr.toml is not valid TOML: {err}"),
+                hint: "Fix .adr.toml, then re-run `adrkeep accept`.".to_string(),
+            })?
+    } else {
+        let mut fresh = toml_edit::DocumentMut::new();
+        fresh["records_dir"] = toml_edit::value(cfg.records_dir.as_str());
+        fresh
+    };
+    if doc.get("default_archetype").and_then(|v| v.as_str()) != Some(template.as_str()) {
+        doc["default_archetype"] = toml_edit::value(template.as_str());
+        affected.push(atomic_write_rel(repo_root, &toml_path, &doc.to_string())?);
+    }
+
+    let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
+    if let Some(ref idx) = index_path {
+        affected.push(idx.clone());
+    }
+
+    Ok(LifecycleReport {
+        action: "accept".to_string(),
+        records_dir: cfg.records_dir.clone(),
+        affected_files: affected,
+        removed_files: Vec::new(),
+        primary_record: Some(parse_adr_file(
+            repo_root,
+            &repo_root.join(&new_rec.file_path),
+        )?),
+        secondary_record: secondary,
         index_path,
         git_branch: None,
         git_commit: None,
@@ -663,7 +1144,11 @@ pub fn deprecate_adr(
     target: &str,
     reason: Option<&str>,
 ) -> Result<LifecycleReport, LifecycleError> {
+    if let Some(r) = reason {
+        validate_single_line("reason", r)?;
+    }
     let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
     let path = resolve_adr_target(repo_root, &records_dir, target)?;
     let rec = parse_adr_file(repo_root, &path)?;
 
@@ -715,6 +1200,19 @@ pub fn deprecate_adr(
 /// Validates both states and checks [`SupersessionGraph::validate_new_edge`] before
 /// staging temp files for both records, ensuring cycle or I/O failures leave disk untouched.
 pub fn supersede_adr(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    old_target: &str,
+    new_target: &str,
+    auto_accept_new: bool,
+) -> Result<LifecycleReport, LifecycleError> {
+    let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
+    supersede_adr_locked(repo_root, cfg, old_target, new_target, auto_accept_new)
+}
+
+// `supersede_adr` for a caller that already holds the records lock.
+fn supersede_adr_locked(
     repo_root: &Path,
     cfg: &ResolvedConfig,
     old_target: &str,
@@ -800,15 +1298,19 @@ pub fn supersede_adr(
     let new_updated = apply_patch(&new_raw, new_rec.format_version, &new_patch)?;
 
     // Stage both temp files in `records_dir` before persisting either target.
+    ensure_inside_repo(repo_root, &old_path)?;
+    ensure_inside_repo(repo_root, &new_dest_path)?;
     let old_tmp =
         stage_temp_file(&old_path, &old_updated).map_err(|source| LifecycleError::Io {
             path: old_path.display().to_string(),
             source,
         })?;
     let new_tmp =
-        stage_temp_file(&new_dest_path, &new_updated).map_err(|source| LifecycleError::Io {
-            path: new_dest_path.display().to_string(),
-            source,
+        stage_temp_file_like(&new_dest_path, Some(&new_path), &new_updated).map_err(|source| {
+            LifecycleError::Io {
+                path: new_dest_path.display().to_string(),
+                source,
+            }
         })?;
 
     old_tmp
@@ -916,6 +1418,7 @@ pub fn sync_filenames_for(
     target: Option<&str>,
 ) -> Result<LifecycleReport, LifecycleError> {
     let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
     let target_canon = match target {
         Some(q) => Some(resolve_adr_target(repo_root, &records_dir, q)?),
         None => None,
@@ -943,7 +1446,11 @@ pub fn sync_filenames_for(
         } else {
             continue;
         };
-        let slug = slugify(&rec.title);
+        let slug = if crate::slug::slug_matches_title(&rec.slug, &rec.title) {
+            rec.slug.clone()
+        } else {
+            crate::slug::title_slug(&rec.title)
+        };
         if slug.is_empty() {
             return Err(LifecycleError::InvalidInput {
                 message: format!(
@@ -993,8 +1500,25 @@ pub fn sync_filenames_for(
         .iter()
         .map(|(src, dest)| Ok((src, dest, read_str(src)?)))
         .collect::<Result<Vec<_>, LifecycleError>>()?;
-    for (_, dest, content) in &staged {
-        affected.push(atomic_write_rel(repo_root, dest, content)?);
+    // Stage every output (containment, read-only and permission checks included) before
+    // persisting any, so a failure part-way leaves every source file unchanged.
+    let mut temps = Vec::with_capacity(staged.len());
+    for (src, dest, content) in &staged {
+        ensure_inside_repo(repo_root, dest)?;
+        let tmp = stage_temp_file_like(dest, Some(src), content).map_err(|source| {
+            LifecycleError::Io {
+                path: dest.display().to_string(),
+                source,
+            }
+        })?;
+        temps.push((tmp, *dest));
+    }
+    for (tmp, dest) in temps {
+        tmp.persist(dest).map_err(|err| LifecycleError::Io {
+            path: dest.display().to_string(),
+            source: err.error,
+        })?;
+        affected.push(rel_path(repo_root, dest));
     }
     // Compare canonical paths: sources may come back resolved through a symlink
     // (e.g. macOS /var -> /private/var) while destinations are built unresolved.
@@ -1154,6 +1678,24 @@ mod tests {
         assert!(b.contains("# B") && b.contains("body-of-a"), "{b}");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn sync_failure_part_way_leaves_every_file_unchanged() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        write_draft(dir.path(), "XXXX-a.md", "Q", "body-of-a");
+        write_draft(dir.path(), "XXXX-b.md", "C", "body-of-b");
+        write_draft(dir.path(), "XXXX-c.md", "B", "body-of-c");
+        let adr = dir.path().join("docs/adr");
+        fs::set_permissions(adr.join("XXXX-c.md"), fs::Permissions::from_mode(0o444))
+            .expect("chmod");
+        sync_filenames(dir.path(), &cfg).expect_err("read-only swap partner");
+        assert!(!adr.join("XXXX-q.md").exists(), "nothing may be persisted");
+        let b = fs::read_to_string(adr.join("XXXX-b.md")).expect("b");
+        assert!(b.contains("body-of-b"), "{b}");
+    }
+
     // macOS temp dirs live behind a symlink (/var -> /private/var); a swap must
     // still keep both files when the repo root is reached through a symlink.
     #[cfg(unix)]
@@ -1297,14 +1839,14 @@ mod tests {
             transition_proposed(dir.path(), &cfg, None, AdrStatus::Accepted).expect("accept 1");
         assert_eq!(
             a1.primary_record.as_ref().unwrap().numeric_id.as_deref(),
-            Some("0001")
+            Some("0002")
         );
 
         let p2 = propose_adr(dir.path(), &cfg, "Use SQLite", &DraftInput::default(), None)
             .expect("propose 2");
         assert!(p2.primary_record.as_ref().unwrap().is_draft_xxxx);
 
-        let sup = supersede_adr(dir.path(), &cfg, "0001", "XXXX-use-sqlite", true)
+        let sup = supersede_adr(dir.path(), &cfg, "0002", "XXXX-use-sqlite", true)
             .expect("supersede with --accept");
         assert_eq!(
             sup.primary_record.as_ref().unwrap().frontmatter.status,
@@ -1317,7 +1859,7 @@ mod tests {
                 .frontmatter
                 .superseded_by
                 .as_deref(),
-            Some("0002")
+            Some("0003")
         );
         assert_eq!(
             sup.secondary_record
@@ -1325,16 +1867,219 @@ mod tests {
                 .unwrap()
                 .frontmatter
                 .supersedes,
-            vec!["0001"]
+            vec!["0002"]
         );
 
         // Terminal invariant I3: cannot deprecate already-superseded 0001
-        let err_dep = deprecate_adr(dir.path(), &cfg, "0001", Some("too late")).unwrap_err();
+        let err_dep = deprecate_adr(dir.path(), &cfg, "0002", Some("too late")).unwrap_err();
         assert_eq!(err_dep.to_diagnostic().code, "INVALID_STATE_TRANSITION");
 
         // Cyclic supersession rejection leaves 0002 untouched
         let err_cyc = supersede_adr(dir.path(), &cfg, "0002", "0001", false).unwrap_err();
         assert_eq!(err_cyc.to_diagnostic().code, "INVALID_STATE_TRANSITION");
+    }
+
+    #[test]
+    fn template_decision_switches_template_and_accept_is_resumable() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        init_repo(dir.path(), &cfg, FormatVersion::V2Frontmatter, true).expect("init");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("reload");
+        assert!(dir
+            .path()
+            .join("docs/adr/0001-use-default-as-the-adr-template.md")
+            .is_file());
+
+        let missing = propose_adr(
+            dir.path(),
+            &cfg,
+            "Switch",
+            &DraftInput {
+                archetype: Some("template-decision".to_string()),
+                ..DraftInput::default()
+            },
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(missing.to_diagnostic().code, "INVALID_INPUT");
+
+        propose_adr(
+            dir.path(),
+            &cfg,
+            "Use madr-4 as the ADR template",
+            &DraftInput {
+                archetype: Some("template-decision".to_string()),
+                template: Some("madr-4".to_string()),
+                ..DraftInput::default()
+            },
+            None,
+        )
+        .expect("propose");
+        let done =
+            transition_proposed(dir.path(), &cfg, None, AdrStatus::Accepted).expect("accept");
+        assert_eq!(
+            done.primary_record.unwrap().numeric_id.as_deref(),
+            Some("0002")
+        );
+        let toml = fs::read_to_string(dir.path().join(".adr.toml")).unwrap();
+        assert!(toml.contains("default_archetype = \"madr-4\""), "{toml}");
+        let old = fs::read_to_string(
+            dir.path()
+                .join("docs/adr/0001-use-default-as-the-adr-template.md"),
+        )
+        .unwrap();
+        assert!(old.contains("status: superseded"), "{old}");
+
+        // Simulate a crash after the new ADR but before config: put the config back.
+        fs::write(
+            dir.path().join(".adr.toml"),
+            toml.replace("madr-4", "default"),
+        )
+        .unwrap();
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("reload stale");
+        transition_proposed(dir.path(), &cfg, None, AdrStatus::Accepted).expect("resume");
+        let healed = fs::read_to_string(dir.path().join(".adr.toml")).unwrap();
+        assert!(
+            healed.contains("default_archetype = \"madr-4\""),
+            "{healed}"
+        );
+        // Fully switched: a further accept has nothing to resume.
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("reload");
+        assert!(matches!(
+            transition_proposed(dir.path(), &cfg, None, AdrStatus::Accepted).unwrap_err(),
+            LifecycleError::NoProposedAdr
+        ));
+    }
+
+    fn init_default(dir: &TempDir) -> ResolvedConfig {
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        init_repo(dir.path(), &cfg, FormatVersion::V2Frontmatter, true).expect("init");
+        ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("reload")
+    }
+
+    fn propose_template(dir: &TempDir, cfg: &ResolvedConfig, template: &str) {
+        propose_adr(
+            dir.path(),
+            cfg,
+            &format!("Use {template} as the ADR template"),
+            &DraftInput {
+                archetype: Some("template-decision".to_string()),
+                template: Some(template.to_string()),
+                deciders: vec!["Ana".to_string()],
+                affects: vec!["docs/**".to_string()],
+                review_after: Some("2027-06-01".to_string()),
+                ..DraftInput::default()
+            },
+            None,
+        )
+        .expect("propose template");
+    }
+
+    #[test]
+    fn template_decision_frontmatter_round_trips() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = init_default(&dir);
+        propose_template(&dir, &cfg, "madr-4");
+        let report = transition_proposed(dir.path(), &cfg, None, AdrStatus::Accepted).unwrap();
+        let fm = report.primary_record.unwrap().frontmatter;
+        assert_eq!(fm.decides.as_deref(), Some("template"));
+        assert_eq!(fm.template.as_deref(), Some("madr-4"));
+        assert_eq!(fm.deciders, vec!["Ana"]);
+        assert_eq!(fm.affects, vec!["docs/**"]);
+        assert_eq!(fm.review_after.as_deref(), Some("2027-06-01"));
+        assert_eq!(fm.supersedes, vec!["0001"]);
+    }
+
+    #[test]
+    fn accept_rejects_an_edited_unknown_template_before_writing() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = init_default(&dir);
+        propose_template(&dir, &cfg, "madr-4");
+        let draft = dir
+            .path()
+            .join("docs/adr/XXXX-use-madr-4-as-the-adr-template.md");
+        let edited = fs::read_to_string(&draft)
+            .unwrap()
+            .replace("template: madr-4", "template: nope");
+        fs::write(&draft, edited).unwrap();
+        assert!(transition_proposed(dir.path(), &cfg, None, AdrStatus::Accepted).is_err());
+        assert!(draft.is_file(), "draft must stay untouched");
+        let live = fs::read_to_string(
+            dir.path()
+                .join("docs/adr/0001-use-default-as-the-adr-template.md"),
+        )
+        .unwrap();
+        assert!(live.contains("status: accepted"));
+    }
+
+    #[test]
+    fn accept_creates_adr_toml_when_the_repo_has_none() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = init_default(&dir);
+        propose_template(&dir, &cfg, "madr-4");
+        fs::remove_file(dir.path().join(".adr.toml")).unwrap();
+        transition_proposed(dir.path(), &cfg, None, AdrStatus::Accepted).expect("accept");
+        let toml = fs::read_to_string(dir.path().join(".adr.toml")).unwrap();
+        assert!(toml.contains("default_archetype = \"madr-4\""), "{toml}");
+    }
+
+    #[test]
+    fn resume_finds_a_switch_whose_config_already_matches() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = init_default(&dir);
+        propose_template(&dir, &cfg, "madr-4");
+        transition_proposed(dir.path(), &cfg, None, AdrStatus::Accepted).unwrap();
+        // Undo the supersession of 0001 only: config still says madr-4, two records are live.
+        let old = dir
+            .path()
+            .join("docs/adr/0001-use-default-as-the-adr-template.md");
+        let raw = fs::read_to_string(&old).unwrap();
+        let reverted = raw
+            .replace("status: superseded", "status: accepted")
+            .replace("superseded_by: '0002'\n", "");
+        fs::write(&old, reverted).unwrap();
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).unwrap();
+        transition_proposed(dir.path(), &cfg, None, AdrStatus::Accepted).expect("resume");
+        let healed = fs::read_to_string(&old).unwrap();
+        assert!(healed.contains("status: superseded"), "{healed}");
+    }
+
+    #[test]
+    fn init_on_an_existing_log_names_the_remedy_and_v1_writes_no_axiom() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        let records = dir.path().join("docs/adr");
+        fs::create_dir_all(&records).unwrap();
+        fs::write(
+            records.join("0003-keep.md"),
+            "---\nstatus: accepted\ndate: 2026-01-01\n---\n\n# Keep\n",
+        )
+        .unwrap();
+        let rep = init_repo(dir.path(), &cfg, FormatVersion::V2Frontmatter, true).unwrap();
+        assert!(rep
+            .output
+            .unwrap()
+            .contains("propose --type template-decision"));
+        assert!(!records
+            .join("0001-use-default-as-the-adr-template.md")
+            .exists());
+
+        let v1 = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(v1.path(), &BTreeMap::new()).expect("cfg");
+        init_repo(v1.path(), &cfg, FormatVersion::V1Madr2, false).unwrap();
+        let mut names: Vec<String> = fs::read_dir(v1.path().join("docs/adr"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            vec![
+                "0000-record-architecture-decisions.md",
+                "index.md",
+                "template.md"
+            ]
+        );
     }
 
     #[test]
@@ -1439,5 +2184,92 @@ mod tests {
             .unwrap_or("")
             .contains("Dry run: 1 record(s) would be migrated"));
         assert_eq!(std::fs::read_to_string(&path).expect("read"), legacy);
+    }
+
+    // Issue #76: parallel accepts must never hand out the same number.
+    #[test]
+    fn concurrent_accepts_assign_unique_ids() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        for i in 0..12 {
+            propose_adr(
+                dir.path(),
+                &cfg,
+                &format!("Parallel {i}"),
+                &DraftInput::default(),
+                None,
+            )
+            .expect("propose");
+        }
+        std::thread::scope(|scope| {
+            for i in 0..12 {
+                let (root, cfg) = (dir.path(), &cfg);
+                scope.spawn(move || {
+                    transition_proposed(
+                        root,
+                        cfg,
+                        Some(&format!("XXXX-parallel-{i}")),
+                        AdrStatus::Accepted,
+                    )
+                    .expect("accept");
+                });
+            }
+        });
+        let ids: Vec<String> = discover_adr_files(&dir.path().join("docs/adr"))
+            .expect("discover")
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy()[..4].to_string())
+            .collect();
+        let unique: BTreeSet<&String> = ids.iter().collect();
+        assert_eq!(unique.len(), ids.len(), "{ids:?}");
+        assert!(!dir
+            .path()
+            .join("docs/adr")
+            .join(lock::LOCK_FILE_NAME)
+            .exists());
+    }
+
+    // Issue #73: titles and reasons cannot smuggle metadata lines or escapes.
+    #[test]
+    fn control_characters_are_rejected_in_single_line_fields() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        for title in [
+            "Line one\n* Status: accepted",
+            "Red \u{1b}[31m",
+            "C1 \u{9b}x",
+        ] {
+            let err = propose_adr(dir.path(), &cfg, title, &DraftInput::default(), None)
+                .expect_err("control char");
+            assert_eq!(err.exit_code(), 2, "{title:?}");
+        }
+        let multi = DraftInput {
+            context: Some("line one\nline two\twith tab".to_string()),
+            ..Default::default()
+        };
+        propose_adr(dir.path(), &cfg, "Multi line ok", &multi, None).expect("newlines in body");
+        let bad_list = DraftInput {
+            tags: vec!["a\nb".to_string()],
+            ..Default::default()
+        };
+        assert!(propose_adr(dir.path(), &cfg, "Bad tag", &bad_list, None).is_err());
+        assert!(validate_single_line("reason", "bye\n* Status: accepted").is_err());
+        assert!(validate_text("body", "a\r\nb\tc\n", true).is_ok());
+        assert!(validate_text("body", "safe\rspoof", true).is_err());
+    }
+
+    // Issue #85: a records_dir swapped for an outside symlink after config load is refused
+    // at write time.
+    #[cfg(unix)]
+    #[test]
+    fn writes_recheck_containment_after_a_symlink_swap() {
+        let dir = TempDir::new().expect("tempdir");
+        let outside = TempDir::new().expect("outside");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("docs")).expect("swap");
+        let err = propose_adr(dir.path(), &cfg, "Escape", &DraftInput::default(), None)
+            .expect_err("outside write");
+        assert_eq!(err.exit_code(), 2);
+        assert!(!outside.path().join("adr/XXXX-escape.md").exists());
     }
 }

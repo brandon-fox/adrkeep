@@ -33,6 +33,14 @@ pub fn default_forbidden_placeholders() -> Vec<String> {
     ]
 }
 
+/// Prose `propose` writes when no context, decision or consequences are given. An accepted
+/// record still carrying it is unproven (the "no sorry" rule); drafts may carry it.
+pub const DRAFT_PROSE_PLACEHOLDERS: &[&str] = &[
+    "Describe the architectural forces",
+    "Describe the chosen architectural decision",
+    "List positive, negative, and operational consequences",
+];
+
 /// Requirement for a single frontmatter field in an archetype's `schema.yaml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FrontmatterFieldConstraint {

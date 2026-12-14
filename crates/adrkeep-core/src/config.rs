@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use thiserror::Error;
@@ -126,6 +126,9 @@ pub struct ResolvedConfig {
     pub scan_code_refs: bool,
     /// Default base branch used by `git-adr` branch workflows (default `"main"`).
     pub base_branch: String,
+    /// `true` when `base_branch` came from a config file, git config or the environment
+    /// rather than the built-in default.
+    pub base_branch_explicit: bool,
 }
 
 impl ResolvedConfig {
@@ -181,12 +184,12 @@ impl ResolvedConfig {
             max_proposed_age_days: 30,
             scan_code_refs: true,
             base_branch: "main".to_string(),
+            base_branch_explicit: false,
         };
 
         // 5. Lowest-tier `.git/config` INI used by `git-adr` (parsed directly so config
         // loading works even without spawning a `git` subprocess).
-        let git_config_path = repo_root.join(".git/config");
-        if git_config_path.is_file() {
+        for git_config_path in git_config_files(repo_root) {
             if let Ok(raw) = fs::read_to_string(&git_config_path) {
                 if apply_legacy_ini(&mut cfg, &raw)? {
                     cfg.config_source = ConfigSource::LegacyIni;
@@ -558,6 +561,18 @@ struct PyprojectTool {
     adr: Option<TomlAdrSection>,
 }
 
+/// Returns `true` when `dir` holds its own ADR settings: `.adr.toml`, a legacy `.adr` file,
+/// or a `pyproject.toml` with a `[tool.adr]` table. Used to pick the repository root.
+pub fn has_local_settings(dir: &Path) -> bool {
+    if dir.join(".adr.toml").is_file() || dir.join(".adr").is_file() {
+        return true;
+    }
+    fs::read_to_string(dir.join("pyproject.toml"))
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .is_some_and(|doc| doc.get("tool").and_then(|t| t.get("adr")).is_some())
+}
+
 // `.adr.toml` accepts `[tool.adr]`, `[adr]`, or flat top-level keys (`#[serde(flatten)]`)
 // so users can copy snippets from `pyproject.toml` or write standalone `.adr.toml` files.
 #[derive(Debug, Deserialize, Default)]
@@ -634,6 +649,7 @@ fn apply_toml_section(cfg: &mut ResolvedConfig, sec: TomlAdrSection) -> Result<(
     }
     if let Some(branch) = sec.base_branch {
         cfg.base_branch = branch;
+        cfg.base_branch_explicit = true;
     }
     if let Some(audit) = sec.audit {
         if let Some(id) = audit.enforce_strict_after_id {
@@ -675,6 +691,7 @@ fn apply_legacy_ini(cfg: &mut ResolvedConfig, raw: &str) -> Result<bool, ConfigE
                     }
                     "base-branch" | "base_branch" | "target-branch" => {
                         cfg.base_branch = val;
+                        cfg.base_branch_explicit = true;
                         matched = true;
                     }
                     "id-strategy" | "id_strategy" => {
@@ -707,6 +724,7 @@ fn apply_env(cfg: &mut ResolvedConfig, env: &BTreeMap<String, String>) -> Result
     }
     if let Some(v) = env.get("ADR_BASE_BRANCH").filter(|s| !s.is_empty()) {
         cfg.base_branch = v.clone();
+        cfg.base_branch_explicit = true;
         touched = true;
     }
     if let Some(v) = env.get("ADR_ID_STRATEGY").filter(|s| !s.is_empty()) {
@@ -722,10 +740,60 @@ fn apply_env(cfg: &mut ResolvedConfig, env: &BTreeMap<String, String>) -> Result
     Ok(())
 }
 
+/// Finds the git config files for `repo_root` without spawning git: `.git/config` for a normal
+/// clone, and for a worktree or submodule (where `.git` is a `gitdir: <path>` file) the
+/// shared config under the `commondir` (else the gitdir's own config), followed by the
+/// gitdir's `config.worktree`, whose settings win.
+fn git_config_files(repo_root: &Path) -> Vec<PathBuf> {
+    let dot_git = repo_root.join(".git");
+    let gitdir = if dot_git.is_dir() {
+        dot_git
+    } else {
+        let Ok(pointer) = fs::read_to_string(&dot_git) else {
+            return Vec::new();
+        };
+        // `lines()` drops the line ending; keep any other whitespace, which is part of the path.
+        let Some(rel) = pointer.lines().find_map(|l| l.strip_prefix("gitdir:")) else {
+            return Vec::new();
+        };
+        repo_root.join(rel.trim_start())
+    };
+    // A linked worktree shares the main repository's config through `commondir`.
+    let common = fs::read_to_string(gitdir.join("commondir"))
+        .ok()
+        .map(|c| gitdir.join(c.trim_end_matches(['\r', '\n'])))
+        .filter(|c| c.join("config").is_file())
+        .unwrap_or_else(|| gitdir.clone());
+    // Per-worktree settings (`extensions.worktreeConfig`) override the shared ones.
+    [common.join("config"), gitdir.join("config.worktree")]
+        .into_iter()
+        .filter(|p| p.is_file())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn local_settings_cover_adr_toml_legacy_ini_and_pyproject_tool_adr() {
+        let dir = TempDir::new().expect("tempdir");
+        let root = dir.path();
+        assert!(!has_local_settings(root));
+        fs::write(root.join("pyproject.toml"), "[project]\nname = \"x\"\n").expect("w");
+        assert!(!has_local_settings(root));
+        fs::write(
+            root.join("pyproject.toml"),
+            "[tool.adr]\nrecords_dir = \"d\"\n",
+        )
+        .expect("w");
+        assert!(has_local_settings(root));
+        let ini = root.join("ini");
+        fs::create_dir(&ini).expect("mkdir");
+        fs::write(ini.join(".adr"), "[adr]\n").expect("w");
+        assert!(has_local_settings(&ini));
+    }
 
     #[test]
     fn defaults_when_no_config_present() {
@@ -1224,5 +1292,43 @@ mod value_tests {
         assert_eq!(cfg.config_source, ConfigSource::Cli);
         cfg.apply_cli_overrides(None).expect("none");
         cfg.validate().expect("valid");
+    }
+
+    // Issue #81: worktrees and submodules keep `.git` as a `gitdir:` pointer file.
+    #[test]
+    fn git_config_is_found_through_gitdir_and_commondir() {
+        let dir = TempDir::new().expect("tmp");
+        let main_git = dir.path().join("main/.git");
+        fs::create_dir_all(main_git.join("worktrees/wt")).expect("mkdir");
+        fs::write(main_git.join("config"), "[adr]\nrecords-dir = shared\n").expect("cfg");
+        fs::write(main_git.join("worktrees/wt/commondir"), "../..\n").expect("commondir");
+        let wt = dir.path().join("wt");
+        fs::create_dir_all(&wt).expect("wt");
+        fs::write(
+            wt.join(".git"),
+            format!("gitdir: {}\n", main_git.join("worktrees/wt").display()),
+        )
+        .expect("pointer");
+        let cfg = ResolvedConfig::load(&wt, &BTreeMap::new()).expect("load");
+        assert_eq!(cfg.records_dir, "shared");
+        fs::write(
+            main_git.join("worktrees/wt/config.worktree"),
+            "[adr]\nbase-branch = wt-base\n",
+        )
+        .expect("config.worktree");
+        let cfg = ResolvedConfig::load(&wt, &BTreeMap::new()).expect("load");
+        assert_eq!(
+            (cfg.records_dir.as_str(), cfg.base_branch.as_str()),
+            ("shared", "wt-base")
+        );
+
+        let sub = dir.path().join("sub");
+        let sub_git = dir.path().join("main/.git/modules/sub");
+        fs::create_dir_all(&sub_git).expect("mkdir");
+        fs::create_dir_all(&sub).expect("sub");
+        fs::write(sub_git.join("config"), "[adr]\nrecords-dir = subdocs\n").expect("cfg");
+        fs::write(sub.join(".git"), "gitdir: ../main/.git/modules/sub\n").expect("pointer");
+        let cfg = ResolvedConfig::load(&sub, &BTreeMap::new()).expect("load");
+        assert_eq!(cfg.records_dir, "subdocs");
     }
 }
