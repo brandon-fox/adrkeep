@@ -119,11 +119,12 @@ Each agent tool reads a different subset of these files, so `init --agents` writ
 
 | Tool | Instructions | Skills | MCP server |
 | --- | --- | --- | --- |
-| Tools that read `AGENTS.md` and `.agents/skills/` (such as Codex) | `AGENTS.md` | `.agents/skills/` | `.mcp.json` |
+| Tools that read `AGENTS.md`, `.agents/skills/` and `.mcp.json` | `AGENTS.md` | `.agents/skills/` | `.mcp.json` |
+| Codex | `AGENTS.md` | `.agents/skills/` | not `.mcp.json`: run `codex mcp add adrkeep -- adrkeep mcp`, or add `[mcp_servers.adrkeep]` with `command = "adrkeep"` and `args = ["mcp"]` to a trusted project's `.codex/config.toml` |
 | Claude Code | `AGENTS.md` (read natively when there is no `CLAUDE.md`; an existing `CLAUDE.md` gains `@AGENTS.md`) | not loaded from `.agents/`; the managed `AGENTS.md` block names each `SKILL.md` to read | `.mcp.json` |
 | Gemini CLI | `GEMINI.md`, which imports `@./AGENTS.md` | `.agents/skills/` | `.gemini/settings.json` |
 
-An existing `GEMINI.md` or `CLAUDE.md` gains the import once and is otherwise left alone; `.gemini/settings.json` keeps its other keys and servers.
+An existing `GEMINI.md` or `CLAUDE.md` gains the import once and is otherwise left alone, and one that is a symlink to `AGENTS.md` is not touched. An import inside a fenced code block does not count, because neither tool follows it. If your Claude Code instructions live in `.claude/CLAUDE.md` or `CLAUDE.local.md` instead, add the import there yourself (`@../AGENTS.md` from `.claude/`). A `.gemini/settings.json` with comments is never rewritten, since that would drop them: `init` reports the entry to add by hand and still writes `.mcp.json` first; `.gemini/settings.json` keeps its other keys and servers.
 
 `AGENTS.md` updates replace only the bounded `<!-- adrkeep:agents:start -->` … `<!-- adrkeep:agents:end -->` block, leaving custom repository rules intact.
 

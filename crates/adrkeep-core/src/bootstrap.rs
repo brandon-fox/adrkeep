@@ -141,10 +141,14 @@ pub fn bootstrap_agent_files(
             false,
             &mut affected,
         )?;
-        upsert_mcp_servers(repo_root, GEMINI_SETTINGS_REL_PATH, &mut affected)?;
     }
     if agents || mcp {
         upsert_mcp_servers(repo_root, ".mcp.json", &mut affected)?;
+    }
+    // After `.mcp.json`, so a Gemini settings file this cannot rewrite still
+    // leaves the other tools configured.
+    if agents {
+        upsert_mcp_servers(repo_root, GEMINI_SETTINGS_REL_PATH, &mut affected)?;
     }
     // Delete last, so a failure in any write above leaves the legacy skill in place
     // and a retry still reports its removal.
@@ -252,15 +256,16 @@ fn upsert_agents_import(
     affected: &mut Vec<String>,
 ) -> Result<(), LifecycleError> {
     let path = repo_root.join(rel);
+    if links_to_agents_md(repo_root, &path) {
+        // A symlink to AGENTS.md already carries its rules; rewriting would replace the link.
+        return Ok(());
+    }
     let desired = if path.exists() {
         let existing = fs::read_to_string(&path).map_err(|source| LifecycleError::Io {
             path: rel.to_string(),
             source,
         })?;
-        let imports_agents = existing
-            .lines()
-            .any(|l| matches!(l.trim(), "@AGENTS.md" | "@./AGENTS.md"));
-        if imports_agents {
+        if has_active_agents_import(&existing) {
             return Ok(());
         }
         let trimmed = existing.trim_end_matches(['\r', '\n']);
@@ -275,6 +280,96 @@ fn upsert_agents_import(
         return Ok(());
     };
     write_if_changed(repo_root, rel, &desired, affected)
+}
+
+/// True when `path` is a symlink that resolves to the repository's `AGENTS.md`.
+fn links_to_agents_md(repo_root: &Path, path: &Path) -> bool {
+    let is_link = fs::symlink_metadata(path)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false);
+    if !is_link {
+        return false;
+    }
+    match (
+        fs::canonicalize(path),
+        fs::canonicalize(repo_root.join("AGENTS.md")),
+    ) {
+        (Ok(target), Ok(agents)) => target == agents,
+        _ => false,
+    }
+}
+
+/// True when a line outside fenced code blocks is `@AGENTS.md` or `@./AGENTS.md`.
+/// Claude Code and Gemini CLI both ignore imports inside code blocks.
+fn has_active_agents_import(text: &str) -> bool {
+    let mut fence: Option<char> = None;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        let marker = ['`', '~']
+            .into_iter()
+            .find(|c| trimmed.starts_with(&c.to_string().repeat(3)));
+        match (fence, marker) {
+            (None, Some(c)) => fence = Some(c),
+            (Some(open), Some(c)) if open == c => fence = None,
+            (None, None) if matches!(trimmed, "@AGENTS.md" | "@./AGENTS.md") => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Removes `//` and `/* */` comments outside strings, as Gemini CLI does for
+/// `settings.json`. Returns the stripped text and whether any comment was found.
+fn strip_json_comments(raw: &str) -> (String, bool) {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
+    let mut found = false;
+    let mut in_string = false;
+    while let Some(c) = chars.next() {
+        if in_string {
+            out.push(c);
+            if c == '\\' {
+                if let Some(escaped) = chars.next() {
+                    out.push(escaped);
+                }
+            } else if c == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match (c, chars.peek()) {
+            ('"', _) => {
+                in_string = true;
+                out.push(c);
+            }
+            ('/', Some('/')) => {
+                found = true;
+                for next in chars.by_ref() {
+                    if next == '\n' {
+                        out.push('\n');
+                        break;
+                    }
+                }
+            }
+            ('/', Some('*')) => {
+                found = true;
+                chars.next();
+                let mut prev = '\0';
+                for next in chars.by_ref() {
+                    if prev == '*' && next == '/' {
+                        break;
+                    }
+                    if next == '\n' {
+                        out.push('\n');
+                    }
+                    prev = next;
+                }
+                out.push(' ');
+            }
+            _ => out.push(c),
+        }
+    }
+    (out, found)
 }
 
 /// Merges `mcpServers.adrkeep` into the JSON settings file at `rel` (`.mcp.json`
@@ -296,7 +391,16 @@ fn upsert_mcp_servers(
         None
     };
 
-    let mut root: Value = match existing_raw.as_deref() {
+    // Gemini CLI accepts comments in settings.json; `.mcp.json` stays strict JSON.
+    let (parse_input, has_comments) = match existing_raw.as_deref() {
+        Some(raw) if rel == GEMINI_SETTINGS_REL_PATH => {
+            let (stripped, found) = strip_json_comments(raw);
+            (Some(stripped), found)
+        }
+        Some(raw) => (Some(raw.to_string()), false),
+        None => (None, false),
+    };
+    let mut root: Value = match parse_input.as_deref() {
         Some(raw) if !raw.trim().is_empty() => {
             serde_json::from_str(raw).map_err(|err| LifecycleError::InvalidInput {
                 message: format!("Existing {rel} is not valid JSON: {err}"),
@@ -333,6 +437,14 @@ fn upsert_mcp_servers(
     });
     if servers_obj.get("adrkeep") == Some(&desired_entry) && existing_raw.is_some() {
         return Ok(());
+    }
+    if has_comments {
+        return Err(LifecycleError::InvalidInput {
+            message: format!("Existing {rel} has comments, which rewriting it would drop."),
+            hint: format!(
+                "Add `\"adrkeep\": {{\"command\": \"adrkeep\", \"args\": [\"mcp\"]}}` under `mcpServers` in {rel} by hand, then rerun."
+            ),
+        });
     }
     servers_obj.insert("adrkeep".to_string(), desired_entry);
 
@@ -374,8 +486,8 @@ mod tests {
                 ".agents/skills/adr-review/SKILL.md",
                 "AGENTS.md",
                 "GEMINI.md",
-                ".gemini/settings.json",
-                ".mcp.json"
+                ".mcp.json",
+                ".gemini/settings.json"
             ]
         );
 
@@ -535,8 +647,76 @@ mod tests {
             assert!(message.contains(expected), "{raw}: {message}");
             assert!(message.contains(GEMINI_SETTINGS_REL_PATH), "{message}");
             assert_eq!(fs::read_to_string(&settings).unwrap(), raw);
-            assert!(!dir.path().join(".mcp.json").exists());
+            assert!(dir.path().join(".mcp.json").exists());
         }
+    }
+
+    #[test]
+    fn agents_import_inside_a_code_fence_does_not_count() {
+        assert!(has_active_agents_import("# Rules\n\n@AGENTS.md\n"));
+        assert!(has_active_agents_import("  @./AGENTS.md  \n"));
+        assert!(!has_active_agents_import("```md\n@AGENTS.md\n```\n"));
+        assert!(!has_active_agents_import("~~~\n```\n@AGENTS.md\n~~~\n"));
+        assert!(has_active_agents_import("```\nx\n```\n@AGENTS.md\n"));
+
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(dir.path().join("GEMINI.md"), "```\n@AGENTS.md\n```\n").unwrap();
+        bootstrap_agent_files(dir.path(), true, false).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.path().join("GEMINI.md")).unwrap(),
+            "```\n@AGENTS.md\n```\n\n@./AGENTS.md\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bootstrap_keeps_claude_md_symlinked_to_agents_md() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(dir.path().join("AGENTS.md"), "# Rules\n").unwrap();
+        std::os::unix::fs::symlink("AGENTS.md", dir.path().join("CLAUDE.md")).unwrap();
+        let report = bootstrap_agent_files(dir.path(), true, false).unwrap();
+        assert!(!report.affected_files.contains(&"CLAUDE.md".to_string()));
+        let meta = fs::symlink_metadata(dir.path().join("CLAUDE.md")).unwrap();
+        assert!(meta.file_type().is_symlink());
+        assert!(!fs::read_to_string(dir.path().join("AGENTS.md"))
+            .unwrap()
+            .contains("@AGENTS.md"));
+    }
+
+    #[test]
+    fn strip_json_comments_keeps_strings_intact() {
+        let (out, found) = strip_json_comments(
+            "{\n// team\n\"a\": \"http://x/*y*/\", /* c */ \"b\": \"q\\\"//\"\n}",
+        );
+        assert!(found);
+        let v: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["a"], "http://x/*y*/");
+        assert_eq!(v["b"], "q\"//");
+        assert_eq!(
+            strip_json_comments("{\"a\": 1}"),
+            ("{\"a\": 1}".to_string(), false)
+        );
+    }
+
+    #[test]
+    fn commented_gemini_settings_are_kept_and_other_files_still_configured() {
+        let dir = TempDir::new().expect("tempdir");
+        let settings = dir.path().join(GEMINI_SETTINGS_REL_PATH);
+        fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        let raw = "{\n  // team settings\n  \"mcpServers\": {}\n}\n";
+        fs::write(&settings, raw).unwrap();
+        let err = bootstrap_agent_files(dir.path(), true, false).unwrap_err();
+        assert!(err.to_string().contains("has comments"), "{err}");
+        assert_eq!(fs::read_to_string(&settings).unwrap(), raw);
+        assert!(dir.path().join(".mcp.json").exists());
+
+        let done = "{\n  // team settings\n  \"mcpServers\": {\"adrkeep\": {\"command\": \"adrkeep\", \"args\": [\"mcp\"]}}\n}\n";
+        fs::write(&settings, done).unwrap();
+        let report = bootstrap_agent_files(dir.path(), true, false).unwrap();
+        assert!(!report
+            .affected_files
+            .contains(&GEMINI_SETTINGS_REL_PATH.to_string()));
+        assert_eq!(fs::read_to_string(&settings).unwrap(), done);
     }
 
     #[test]
