@@ -57,6 +57,7 @@ class LinksWorkflow(unittest.TestCase):
         )
         lychee = next(r for r in runs if r.startswith("lychee"))
         self.assertIn("--exclude '^https://github\\.com/brandon-fox/adrkeep/commit/'", lychee)
+        self.assertIn("--exclude '^https://github\\.com/brandon-fox/adrkeep/compare/'", lychee)
 
 
 if __name__ == "__main__":
