@@ -141,7 +141,7 @@ To give every repository on a machine the same skills and MCP server without run
 /plugin install adrkeep@adrkeep
 ```
 
-Skills appear as `adrkeep:adr-guardrails`, `adrkeep:adr-propose`, `adrkeep:adr-lifecycle` and `adrkeep:adr-review`, and the MCP server as `plugin:adrkeep:adrkeep`. The plugin has no fixed version, so `claude plugin update` picks up every commit.
+Skills appear as `adrkeep:adr-guardrails`, `adrkeep:adr-propose`, `adrkeep:adr-lifecycle` and `adrkeep:adr-review`, and the MCP server as `plugin:adrkeep:adrkeep`. The plugin has no fixed version, so `claude plugin update adrkeep@adrkeep` picks up every commit.
 
 **Gemini CLI** (extension from a local checkout; Gemini installs extensions only from a repository root or a local path, and this repository's root holds its contributor `GEMINI.md`):
 
@@ -152,7 +152,7 @@ gemini extensions install ./adrkeep/integrations/gemini-extension
 
 `gemini extensions list` then shows the `adrkeep` MCP server and the four skills.
 
-The packaged `SKILL.md` files are generated copies of `crates/adrkeep-core/skills/`; `cargo test` fails if they drift (`UPDATE_PACKAGES=1 cargo test -p adrkeep-cli --test packaged_integrations` regenerates them).
+The packaged `SKILL.md` files are generated copies of `crates/adrkeep-core/skills/`; `cargo test` fails if they drift (`UPDATE_PACKAGES=1 cargo test -p adrkeep-cli --test packaged_integrations` regenerates them and removes any that the owner folder no longer has).
 
 ---
 

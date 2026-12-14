@@ -53,7 +53,12 @@ fn packaged_skills_match_agent_skills() {
         if let Ok(entries) = fs::read_dir(&skills_dir) {
             for entry in entries.flatten() {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                if !AGENT_SKILLS.iter().any(|s| s.name == name) {
+                if AGENT_SKILLS.iter().any(|s| s.name == name) {
+                    continue;
+                }
+                if update {
+                    fs::remove_dir_all(entry.path()).unwrap();
+                } else {
                     stale.push(format!("{package}/skills/{name} (not in AGENT_SKILLS)"));
                 }
             }
