@@ -66,7 +66,7 @@ RULES = (
     # Wheel inputs.
     (("pyproject.toml", "tests/wheel_smoke.py", ".github/requirements-ci.txt", "LICENSE"), ("wheel",)),
     (("scripts/check_pypi_readme.py", "README.md"), ("docs", "doctests", "wheel")),
-    (("scripts/check_changelog_commits.py",), ("docs",)),
+    (("scripts/check_changelog_commits.py", "scripts/unreleased_compare.py"), ("docs",)),
     (("tests/features/*", "tests/bdd/*", "tests/*.rs"), ("code", "linux", "docs", "doctests")),
     # ADRs and their generated index: the audit, the docs build and links are the whole story.
     (("docs/adr/*",), ("docs",)),
