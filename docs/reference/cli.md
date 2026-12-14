@@ -227,7 +227,7 @@ Usage: adrkeep init [OPTIONS]
 Options:
       --format <FORMAT>            Initial ADR format (v2 or v1)
       --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
-      --agents                     Bootstrap .agents/skills/adr/SKILL.md, idempotent AGENTS.md section, and .mcp.json
+      --agents                     Bootstrap the .agents/skills/adr-* skill pack, idempotent AGENTS.md section, and .mcp.json
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --mcp                        Merge adrkeep stdio MCP entry into .mcp.json without overwriting other servers

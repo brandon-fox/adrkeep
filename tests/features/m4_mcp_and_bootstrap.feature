@@ -29,7 +29,7 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
     And active_decisions contains "0001" and omits "0002"
     And do_not_follow contains "0002" with status "rejected"
 
-  Scenario: adrkeep init --agents bootstraps SKILL.md, AGENTS.md, and .mcp.json idempotently
+  Scenario: adrkeep init --agents bootstraps the ADR skill pack, AGENTS.md, and .mcp.json idempotently
     Given an empty git repository
     And a file ".mcp.json" with contents:
       """
@@ -44,7 +44,11 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
       """
     When I run "adrkeep init --agents --json"
     Then the command succeeds with exit code 0
-    And the file ".agents/skills/adr/SKILL.md" exists
+    And the file ".agents/skills/adr-guardrails/SKILL.md" exists
+    And the file ".agents/skills/adr-propose/SKILL.md" exists
+    And the file ".agents/skills/adr-lifecycle/SKILL.md" exists
+    And the file ".agents/skills/adr-review/SKILL.md" exists
+    And file ".agents/skills/adr/SKILL.md" does not exist
     And the file "AGENTS.md" contains "adrkeep context"
     And the JSON file ".mcp.json" has server "existing-tool" and server "adrkeep"
     When I run "adrkeep init --agents --json"

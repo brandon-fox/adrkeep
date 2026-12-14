@@ -451,7 +451,10 @@ fn context_json_conforms_to_envelope_and_context_bundle_schemas_and_migrate_dry_
         "--json",
     ]);
     assert!(ok_init);
-    assert!(dir.path().join(".agents/skills/adr/SKILL.md").is_file());
+    assert!(dir
+        .path()
+        .join(".agents/skills/adr-guardrails/SKILL.md")
+        .is_file());
     assert!(dir.path().join("AGENTS.md").is_file());
     assert!(dir.path().join(".mcp.json").is_file());
 

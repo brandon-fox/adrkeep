@@ -327,6 +327,7 @@ pub(crate) fn run_init(
                             rep.affected_files.push(f);
                         }
                     }
+                    rep.removed_files.extend(boot.removed_files);
                 }
                 Err(err) => result = Err(err),
             }
