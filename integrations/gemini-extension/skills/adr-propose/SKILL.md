@@ -6,7 +6,7 @@ description: Use when asked to record, draft or write up an architecture decisio
 # Propose an ADR (`adrkeep`)
 
 1. Read `adrkeep propose --help` for the current flags, and `adrkeep templates list --json` if a non-default template may fit.
-2. Check for an existing decision first: `adrkeep context <paths...> --json` and `adrkeep list --json`. If an accepted ADR already covers the topic, the new record replaces it: say so in the context and hand off to the `adr-lifecycle` skill after a human accepts.
+2. Check for an existing decision first: `adrkeep context <paths...> --json` and `adrkeep list --json`. If an accepted ADR already covers the topic, ask the user whether the new decision replaces it or adds to it. Only when they confirm a replacement, say so in the context, and hand off to the `adr-lifecycle` skill after a human accepts.
 3. Write the draft as JSON (title, context, decision, consequences, owners, `affects` globs for the paths it governs) and run `adrkeep propose --from-json <file> --json` (MCP: `adr_propose`). Never hand-number a record or pick its filename.
 4. Write real text: the forces and constraints in context, one clear decision, honest positive and negative consequences. No `TBD`.
 5. Until it is accepted, you may revise the draft's body and frontmatter by hand. Never hand-edit its `status` or filename.
