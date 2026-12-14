@@ -33,11 +33,17 @@ jobs:
       - name: All links resolve
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: >-
-          lychee --no-progress --max-retries 3
-          --root-dir "$GITHUB_WORKSPACE"
-          --exclude '^https://github\.com/brandon-fox/adrkeep/commit/'
-          --remap "https://github\.com/brandon-fox/adrkeep/(?:blob|tree)/main/(.*) file://$GITHUB_WORKSPACE/\$1"
-          README.md CHANGELOG.md CONTRIBUTING.md 'docs/**/*.md'
+        # On the release PR, CHANGELOG.md links vPREV...vNEXT before the merge tags vNEXT;
+        # only that one compare link is skipped until the tag exists.
+        run: |
+          unreleased=()
+          pattern="$(git tag | python3 scripts/unreleased_compare.py)"
+          if [[ -n "$pattern" ]]; then unreleased=(--exclude "$pattern"); fi
+          lychee --no-progress --max-retries 3 \
+            --root-dir "$GITHUB_WORKSPACE" \
+            --exclude '^https://github\.com/brandon-fox/adrkeep/commit/' \
+            "${unreleased[@]}" \
+            --remap "https://github\.com/brandon-fox/adrkeep/(?:blob|tree)/main/(.*) file://$GITHUB_WORKSPACE/\$1" \
+            README.md CHANGELOG.md CONTRIBUTING.md 'docs/**/*.md'
       - name: CHANGELOG commit links exist in git history (github.com 503s them, #107)
         run: git rev-list --all | python3 scripts/check_changelog_commits.py
