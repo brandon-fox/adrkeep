@@ -75,7 +75,7 @@ fn skill_rel_path(skill: &AgentSkill) -> String {
 const MANAGED_AGENTS_BLOCK: &str = r#"<!-- adrkeep:agents:start -->
 ## Architecture Decision Records (`adrkeep`)
 
-- Query scoped decisions before editing code: `adrkeep context <paths...> --json` or `adrkeep context --diff <base> --json`.
+- Query scoped decisions before editing code: `adrkeep context <paths...> --json` with the files you will change (add `--diff <base>` on a branch).
 - Enforce **Invariant I6**: treat `do_not_follow` records (`superseded`, `rejected`, `deprecated`) as hard negative guardrails.
 - Before opening or updating a pull request, validate governance with `adrkeep audit --pre-merge --format json`.
 - Headless MCP integration is available offline over stdio via `adrkeep mcp` (configured in `.mcp.json`).

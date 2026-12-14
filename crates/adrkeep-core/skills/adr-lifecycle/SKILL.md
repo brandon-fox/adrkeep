@@ -14,6 +14,6 @@ Run these only when the user explicitly asks for that change. A failing audit (s
 | retire an accepted ADR with no replacement | `adrkeep deprecate <id>` | `adr_deprecate` |
 | replace an accepted ADR with a new decision | `adrkeep supersede <old> <new>` | `adr_supersede` |
 
-- **Replace** means supersede, never deprecate plus a new record: `supersede` writes `superseded_by` on the old record and `supersedes` on the new one in one transaction. If the replacement does not exist yet, draft it first (the `adr-propose` skill); `supersede` can accept a proposed replacement in the same step.
+- **Replace** means supersede, never deprecate plus a new record: `supersede` writes `superseded_by` on the old record and `supersedes` on the new one in one transaction. If the replacement does not exist yet, draft it first (the `adr-propose` skill), show it to the user, and run `supersede` only after they approve the draft; `supersede` can then accept the proposed replacement in the same step.
 - Never edit an accepted ADR in place, never hand-edit `status`, links or `index.md`. Regenerate the index with `adrkeep index`.
 - Afterwards run `adrkeep audit --pre-merge --format json` and report the new status of every record you changed.
