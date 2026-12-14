@@ -1,0 +1,4 @@
+- [x] Requirement and scenario for packaged agent integrations
+- [x] Claude Code marketplace and plugin, Gemini CLI extension, generated skill copies
+- [x] Contract test for skill drift, MCP entries and versions; release-please bumps the Gemini version
+- [x] Install docs in README and the agent guide

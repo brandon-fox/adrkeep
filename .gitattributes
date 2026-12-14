@@ -1,3 +1,5 @@
 # Embedded with include_str! and emitted byte for byte by `init --agents`:
-# keep LF on every platform so Windows builds write the same skills.
+# keep LF on every platform so Windows builds write the same skills, and keep
+# the packaged copies under integrations/ byte-identical to them.
 crates/adrkeep-core/skills/** text eol=lf
+integrations/** text eol=lf

@@ -1,0 +1,14 @@
+{
+  "name": "adrkeep",
+  "description": "adrkeep agent integration for Claude Code",
+  "owner": {
+    "name": "brandon-fox"
+  },
+  "plugins": [
+    {
+      "name": "adrkeep",
+      "source": "./integrations/claude-plugin",
+      "description": "ADR skills (guardrails, propose, lifecycle, review) and the adrkeep MCP server. Needs adrkeep on PATH."
+    }
+  ]
+}
