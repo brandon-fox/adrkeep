@@ -1,7 +1,8 @@
 //! Agent and MCP workspace bootstrapper (`adr init --agents`, `adr init --mcp`).
 //!
 //! Creates and updates the ADR skill pack under `.agents/skills/adr-*/SKILL.md`,
-//! a bounded `AGENTS.md` governance block, and `.mcp.json` safely and
+//! a bounded `AGENTS.md` governance block, a `GEMINI.md` import of `AGENTS.md`,
+//! and the `adrkeep` MCP server in `.mcp.json` and `.gemini/settings.json`, safely and
 //! idempotently without clobbering user-authored instructions or unrelated MCP
 //! server entries.
 //!
@@ -48,6 +49,16 @@ const SKILLS_DIR: &str = ".agents/skills";
 const AGENTS_START_MARKER: &str = "<!-- adrkeep:agents:start -->";
 const AGENTS_END_MARKER: &str = "<!-- adrkeep:agents:end -->";
 
+/// Gemini CLI reads `GEMINI.md`, not `AGENTS.md`, so `init --agents` imports one into the other.
+const GEMINI_MD_REL_PATH: &str = "GEMINI.md";
+const GEMINI_AGENTS_IMPORT: &str = "@./AGENTS.md";
+/// Claude Code reads `AGENTS.md` natively only when there is no `CLAUDE.md`, so an
+/// existing `CLAUDE.md` gains this import; a missing one is not created.
+const CLAUDE_MD_REL_PATH: &str = "CLAUDE.md";
+const CLAUDE_AGENTS_IMPORT: &str = "@AGENTS.md";
+/// Gemini CLI loads MCP servers only from `settings.json`, never `.mcp.json`.
+const GEMINI_SETTINGS_REL_PATH: &str = ".gemini/settings.json";
+
 /// Path of the single `adr` skill that `init --agents` wrote before the skill pack.
 const LEGACY_SKILL_REL_PATH: &str = ".agents/skills/adr/SKILL.md";
 
@@ -78,7 +89,8 @@ const MANAGED_AGENTS_BLOCK: &str = r#"<!-- adrkeep:agents:start -->
 - Query scoped decisions before editing code: `adrkeep context <paths...> --json` with the files you will change (add `--diff <base>` on a branch).
 - Enforce **Invariant I6**: treat `do_not_follow` records (`superseded`, `rejected`, `deprecated`) as hard negative guardrails.
 - Before opening or updating a pull request, validate governance with `adrkeep audit --pre-merge --format json`.
-- Headless MCP integration is available offline over stdio via `adrkeep mcp` (configured in `.mcp.json`).
+- Task skills live in `.agents/skills/`: `adr-guardrails` (before editing code), `adr-propose` (record a decision), `adr-lifecycle` (accept, reject, deprecate, supersede) and `adr-review` (before a pull request). Tools that do not load `.agents/skills/`, such as Claude Code, should read the matching `SKILL.md` before that task.
+- Headless MCP integration is available offline over stdio via `adrkeep mcp` (configured in `.mcp.json` and `.gemini/settings.json`).
 <!-- adrkeep:agents:end -->"#;
 
 /// Summary of repository-relative files created or updated by [`bootstrap_agent_files`].
@@ -90,7 +102,9 @@ pub struct BootstrapReport {
     pub removed_files: Vec<String>,
 }
 
-/// Idempotently creates or updates AI agent skill instructions, `AGENTS.md`, and `.mcp.json`.
+/// Idempotently creates or updates AI agent skill instructions, `AGENTS.md`, `GEMINI.md`,
+/// the `AGENTS.md` import in an existing `CLAUDE.md`, `.gemini/settings.json` (with
+/// `agents`), and `.mcp.json`.
 ///
 /// Passing `agents = true` implies `mcp = true`. Unchanged files are skipped so
 /// repeated runs report empty `affected_files`. The skill files are owned by
@@ -113,9 +127,28 @@ pub fn bootstrap_agent_files(
             )?;
         }
         upsert_agents_md(repo_root, &mut affected)?;
+        upsert_agents_import(
+            repo_root,
+            GEMINI_MD_REL_PATH,
+            GEMINI_AGENTS_IMPORT,
+            true,
+            &mut affected,
+        )?;
+        upsert_agents_import(
+            repo_root,
+            CLAUDE_MD_REL_PATH,
+            CLAUDE_AGENTS_IMPORT,
+            false,
+            &mut affected,
+        )?;
     }
     if agents || mcp {
-        upsert_mcp_json(repo_root, &mut affected)?;
+        upsert_mcp_servers(repo_root, ".mcp.json", &mut affected)?;
+    }
+    // After `.mcp.json`, so a Gemini settings file this cannot rewrite still
+    // leaves the other tools configured.
+    if agents {
+        upsert_mcp_servers(repo_root, GEMINI_SETTINGS_REL_PATH, &mut affected)?;
     }
     // Delete last, so a failure in any write above leaves the legacy skill in place
     // and a retry still reports its removal.
@@ -212,8 +245,140 @@ fn replace_or_append_agents_block(existing: &str) -> String {
     }
 }
 
-fn upsert_mcp_json(repo_root: &Path, affected: &mut Vec<String>) -> Result<(), LifecycleError> {
-    let rel = ".mcp.json";
+/// Makes the instruction file at `rel` import `AGENTS.md`: appends `import` once
+/// unless any line already is `@AGENTS.md` or `@./AGENTS.md`, and creates the
+/// file only when `create` is set.
+fn upsert_agents_import(
+    repo_root: &Path,
+    rel: &str,
+    import: &str,
+    create: bool,
+    affected: &mut Vec<String>,
+) -> Result<(), LifecycleError> {
+    let path = repo_root.join(rel);
+    if links_to_agents_md(repo_root, &path) {
+        // A symlink to AGENTS.md already carries its rules; rewriting would replace the link.
+        return Ok(());
+    }
+    let desired = if path.exists() {
+        let existing = fs::read_to_string(&path).map_err(|source| LifecycleError::Io {
+            path: rel.to_string(),
+            source,
+        })?;
+        if has_active_agents_import(&existing) {
+            return Ok(());
+        }
+        let trimmed = existing.trim_end_matches(['\r', '\n']);
+        if trimmed.is_empty() {
+            format!("{import}\n")
+        } else {
+            format!("{trimmed}\n\n{import}\n")
+        }
+    } else if create {
+        format!("{import}\n")
+    } else {
+        return Ok(());
+    };
+    write_if_changed(repo_root, rel, &desired, affected)
+}
+
+/// True when `path` is a symlink that resolves to the repository's `AGENTS.md`.
+fn links_to_agents_md(repo_root: &Path, path: &Path) -> bool {
+    let is_link = fs::symlink_metadata(path)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false);
+    if !is_link {
+        return false;
+    }
+    match (
+        fs::canonicalize(path),
+        fs::canonicalize(repo_root.join("AGENTS.md")),
+    ) {
+        (Ok(target), Ok(agents)) => target == agents,
+        _ => false,
+    }
+}
+
+/// True when a line outside fenced code blocks is `@AGENTS.md` or `@./AGENTS.md`.
+/// Claude Code and Gemini CLI both ignore imports inside code blocks.
+fn has_active_agents_import(text: &str) -> bool {
+    let mut fence: Option<char> = None;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        let marker = ['`', '~']
+            .into_iter()
+            .find(|c| trimmed.starts_with(&c.to_string().repeat(3)));
+        match (fence, marker) {
+            (None, Some(c)) => fence = Some(c),
+            (Some(open), Some(c)) if open == c => fence = None,
+            (None, None) if matches!(trimmed, "@AGENTS.md" | "@./AGENTS.md") => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Removes `//` and `/* */` comments outside strings, as Gemini CLI does for
+/// `settings.json`. Returns the stripped text and whether any comment was found.
+fn strip_json_comments(raw: &str) -> (String, bool) {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
+    let mut found = false;
+    let mut in_string = false;
+    while let Some(c) = chars.next() {
+        if in_string {
+            out.push(c);
+            if c == '\\' {
+                if let Some(escaped) = chars.next() {
+                    out.push(escaped);
+                }
+            } else if c == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match (c, chars.peek()) {
+            ('"', _) => {
+                in_string = true;
+                out.push(c);
+            }
+            ('/', Some('/')) => {
+                found = true;
+                for next in chars.by_ref() {
+                    if next == '\n' {
+                        out.push('\n');
+                        break;
+                    }
+                }
+            }
+            ('/', Some('*')) => {
+                found = true;
+                chars.next();
+                let mut prev = '\0';
+                for next in chars.by_ref() {
+                    if prev == '*' && next == '/' {
+                        break;
+                    }
+                    if next == '\n' {
+                        out.push('\n');
+                    }
+                    prev = next;
+                }
+                out.push(' ');
+            }
+            _ => out.push(c),
+        }
+    }
+    (out, found)
+}
+
+/// Merges `mcpServers.adrkeep` into the JSON settings file at `rel` (`.mcp.json`
+/// or `.gemini/settings.json`), preserving every other key and server.
+fn upsert_mcp_servers(
+    repo_root: &Path,
+    rel: &str,
+    affected: &mut Vec<String>,
+) -> Result<(), LifecycleError> {
     let path = repo_root.join(rel);
     let existing_raw = if path.exists() {
         Some(
@@ -226,13 +391,22 @@ fn upsert_mcp_json(repo_root: &Path, affected: &mut Vec<String>) -> Result<(), L
         None
     };
 
-    let mut root: Value = match existing_raw.as_deref() {
+    // Gemini CLI accepts comments in settings.json; `.mcp.json` stays strict JSON.
+    let (parse_input, has_comments) = match existing_raw.as_deref() {
+        Some(raw) if rel == GEMINI_SETTINGS_REL_PATH => {
+            let (stripped, found) = strip_json_comments(raw);
+            (Some(stripped), found)
+        }
+        Some(raw) => (Some(raw.to_string()), false),
+        None => (None, false),
+    };
+    let mut root: Value = match parse_input.as_deref() {
         Some(raw) if !raw.trim().is_empty() => {
             serde_json::from_str(raw).map_err(|err| LifecycleError::InvalidInput {
-                message: format!("Existing .mcp.json is not valid JSON: {err}"),
-                hint:
-                    "Fix .mcp.json syntax before running `adrkeep init --mcp` or `adrkeep init --agents`."
-                        .to_string(),
+                message: format!("Existing {rel} is not valid JSON: {err}"),
+                hint: format!(
+                    "Fix {rel} syntax before running `adrkeep init --mcp` or `adrkeep init --agents`."
+                ),
             })?
         }
         _ => Value::Object(Map::new()),
@@ -241,8 +415,8 @@ fn upsert_mcp_json(repo_root: &Path, affected: &mut Vec<String>) -> Result<(), L
     let root_obj = root
         .as_object_mut()
         .ok_or_else(|| LifecycleError::InvalidInput {
-            message: "Existing .mcp.json root must be a JSON object.".to_string(),
-            hint: "Replace .mcp.json root with `{}` or `{\"mcpServers\": {}}`.".to_string(),
+            message: format!("Existing {rel} root must be a JSON object."),
+            hint: format!("Replace {rel} root with `{{}}` or `{{\"mcpServers\": {{}}}}`."),
         })?;
 
     // Merge under `mcpServers.adrkeep` while preserving unrelated top-level keys and servers.
@@ -253,9 +427,8 @@ fn upsert_mcp_json(repo_root: &Path, affected: &mut Vec<String>) -> Result<(), L
         .get_mut("mcpServers")
         .and_then(Value::as_object_mut)
         .ok_or_else(|| LifecycleError::InvalidInput {
-            message: "Existing .mcp.json field `mcpServers` must be a JSON object.".to_string(),
-            hint: "Update `mcpServers` in .mcp.json to an object before merging `adrkeep`."
-                .to_string(),
+            message: format!("Existing {rel} field `mcpServers` must be a JSON object."),
+            hint: format!("Update `mcpServers` in {rel} to an object before merging `adrkeep`."),
         })?;
 
     let desired_entry = json!({
@@ -265,12 +438,20 @@ fn upsert_mcp_json(repo_root: &Path, affected: &mut Vec<String>) -> Result<(), L
     if servers_obj.get("adrkeep") == Some(&desired_entry) && existing_raw.is_some() {
         return Ok(());
     }
+    if has_comments {
+        return Err(LifecycleError::InvalidInput {
+            message: format!("Existing {rel} has comments, which rewriting it would drop."),
+            hint: format!(
+                "Add `\"adrkeep\": {{\"command\": \"adrkeep\", \"args\": [\"mcp\"]}}` under `mcpServers` in {rel} by hand, then rerun."
+            ),
+        });
+    }
     servers_obj.insert("adrkeep".to_string(), desired_entry);
 
     let mut serialized =
         serde_json::to_string_pretty(&root).map_err(|err| LifecycleError::InvalidInput {
-            message: format!("Failed to serialize .mcp.json: {err}"),
-            hint: "Verify JSON fields in .mcp.json.".to_string(),
+            message: format!("Failed to serialize {rel}: {err}"),
+            hint: format!("Verify JSON fields in {rel}."),
         })?;
     serialized.push('\n');
     write_if_changed(repo_root, rel, &serialized, affected)
@@ -304,7 +485,9 @@ mod tests {
                 ".agents/skills/adr-lifecycle/SKILL.md",
                 ".agents/skills/adr-review/SKILL.md",
                 "AGENTS.md",
-                ".mcp.json"
+                "GEMINI.md",
+                ".mcp.json",
+                ".gemini/settings.json"
             ]
         );
 
@@ -332,12 +515,52 @@ mod tests {
     }
 
     #[test]
+    fn bootstrap_wires_gemini_without_clobbering_existing_files() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(dir.path().join("GEMINI.md"), "# Gemini rules\n").unwrap();
+        fs::create_dir_all(dir.path().join(".gemini")).unwrap();
+        fs::write(
+            dir.path().join(GEMINI_SETTINGS_REL_PATH),
+            r#"{"theme":"dark","mcpServers":{"other":{"command":"x"}}}"#,
+        )
+        .unwrap();
+
+        bootstrap_agent_files(dir.path(), true, false).expect("first");
+        let second = bootstrap_agent_files(dir.path(), true, false).expect("second");
+        assert!(second.affected_files.is_empty());
+
+        let gemini_md = fs::read_to_string(dir.path().join("GEMINI.md")).unwrap();
+        assert_eq!(gemini_md, "# Gemini rules\n\n@./AGENTS.md\n");
+
+        let settings: Value = serde_json::from_str(
+            &fs::read_to_string(dir.path().join(GEMINI_SETTINGS_REL_PATH)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(settings["theme"], json!("dark"));
+        assert_eq!(settings["mcpServers"]["other"]["command"], json!("x"));
+        assert_eq!(
+            settings["mcpServers"]["adrkeep"],
+            json!({"command": "adrkeep", "args": ["mcp"]})
+        );
+    }
+
+    #[test]
+    fn bootstrap_leaves_gemini_md_that_already_imports_agents_md() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(dir.path().join("GEMINI.md"), "@AGENTS.md\n").unwrap();
+        let report = bootstrap_agent_files(dir.path(), true, false).expect("bootstrap");
+        assert!(!report.affected_files.contains(&"GEMINI.md".to_string()));
+    }
+
+    #[test]
     fn bootstrap_mcp_only_does_not_create_agents_files() {
         let dir = TempDir::new().expect("tempdir");
         let report = bootstrap_agent_files(dir.path(), false, true).expect("mcp only");
         assert_eq!(report.affected_files, vec![".mcp.json"]);
         assert!(!dir.path().join("AGENTS.md").exists());
         assert!(!dir.path().join(SKILLS_DIR).exists());
+        assert!(!dir.path().join(GEMINI_MD_REL_PATH).exists());
+        assert!(!dir.path().join(".gemini").exists());
     }
 
     #[test]
@@ -385,6 +608,115 @@ mod tests {
         assert!(report.affected_files.is_empty());
         assert!(report.removed_files.is_empty());
         assert_eq!(fs::read_to_string(&legacy).unwrap(), edited);
+    }
+
+    #[test]
+    fn bootstrap_imports_agents_md_into_existing_claude_md_only() {
+        let dir = TempDir::new().expect("tempdir");
+        bootstrap_agent_files(dir.path(), true, false).unwrap();
+        assert!(!dir.path().join(CLAUDE_MD_REL_PATH).exists());
+
+        let other = TempDir::new().expect("tempdir");
+        fs::write(other.path().join(CLAUDE_MD_REL_PATH), "# Team rules\n").unwrap();
+        let report = bootstrap_agent_files(other.path(), true, false).unwrap();
+        assert!(report.affected_files.contains(&"CLAUDE.md".to_string()));
+        assert_eq!(
+            fs::read_to_string(other.path().join(CLAUDE_MD_REL_PATH)).unwrap(),
+            "# Team rules\n\n@AGENTS.md\n"
+        );
+        let again = bootstrap_agent_files(other.path(), true, false).unwrap();
+        assert!(!again.affected_files.contains(&"CLAUDE.md".to_string()));
+    }
+
+    #[test]
+    fn bootstrap_rejects_bad_gemini_settings_and_leaves_them_unchanged() {
+        for (raw, expected) in [
+            ("{ invalid json", "not valid JSON"),
+            ("[]", "root must be a JSON object"),
+            (
+                r#"{"mcpServers": []}"#,
+                "`mcpServers` must be a JSON object",
+            ),
+        ] {
+            let dir = TempDir::new().expect("tempdir");
+            let settings = dir.path().join(GEMINI_SETTINGS_REL_PATH);
+            fs::create_dir_all(settings.parent().unwrap()).unwrap();
+            fs::write(&settings, raw).unwrap();
+            let err = bootstrap_agent_files(dir.path(), true, false).unwrap_err();
+            let message = err.to_string();
+            assert!(message.contains(expected), "{raw}: {message}");
+            assert!(message.contains(GEMINI_SETTINGS_REL_PATH), "{message}");
+            assert_eq!(fs::read_to_string(&settings).unwrap(), raw);
+            assert!(dir.path().join(".mcp.json").exists());
+        }
+    }
+
+    #[test]
+    fn agents_import_inside_a_code_fence_does_not_count() {
+        assert!(has_active_agents_import("# Rules\n\n@AGENTS.md\n"));
+        assert!(has_active_agents_import("  @./AGENTS.md  \n"));
+        assert!(!has_active_agents_import("```md\n@AGENTS.md\n```\n"));
+        assert!(!has_active_agents_import("~~~\n```\n@AGENTS.md\n~~~\n"));
+        assert!(has_active_agents_import("```\nx\n```\n@AGENTS.md\n"));
+
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(dir.path().join("GEMINI.md"), "```\n@AGENTS.md\n```\n").unwrap();
+        bootstrap_agent_files(dir.path(), true, false).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.path().join("GEMINI.md")).unwrap(),
+            "```\n@AGENTS.md\n```\n\n@./AGENTS.md\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bootstrap_keeps_claude_md_symlinked_to_agents_md() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(dir.path().join("AGENTS.md"), "# Rules\n").unwrap();
+        std::os::unix::fs::symlink("AGENTS.md", dir.path().join("CLAUDE.md")).unwrap();
+        let report = bootstrap_agent_files(dir.path(), true, false).unwrap();
+        assert!(!report.affected_files.contains(&"CLAUDE.md".to_string()));
+        let meta = fs::symlink_metadata(dir.path().join("CLAUDE.md")).unwrap();
+        assert!(meta.file_type().is_symlink());
+        assert!(!fs::read_to_string(dir.path().join("AGENTS.md"))
+            .unwrap()
+            .contains("@AGENTS.md"));
+    }
+
+    #[test]
+    fn strip_json_comments_keeps_strings_intact() {
+        let (out, found) = strip_json_comments(
+            "{\n// team\n\"a\": \"http://x/*y*/\", /* c */ \"b\": \"q\\\"//\"\n}",
+        );
+        assert!(found);
+        let v: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["a"], "http://x/*y*/");
+        assert_eq!(v["b"], "q\"//");
+        assert_eq!(
+            strip_json_comments("{\"a\": 1}"),
+            ("{\"a\": 1}".to_string(), false)
+        );
+    }
+
+    #[test]
+    fn commented_gemini_settings_are_kept_and_other_files_still_configured() {
+        let dir = TempDir::new().expect("tempdir");
+        let settings = dir.path().join(GEMINI_SETTINGS_REL_PATH);
+        fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        let raw = "{\n  // team settings\n  \"mcpServers\": {}\n}\n";
+        fs::write(&settings, raw).unwrap();
+        let err = bootstrap_agent_files(dir.path(), true, false).unwrap_err();
+        assert!(err.to_string().contains("has comments"), "{err}");
+        assert_eq!(fs::read_to_string(&settings).unwrap(), raw);
+        assert!(dir.path().join(".mcp.json").exists());
+
+        let done = "{\n  // team settings\n  \"mcpServers\": {\"adrkeep\": {\"command\": \"adrkeep\", \"args\": [\"mcp\"]}}\n}\n";
+        fs::write(&settings, done).unwrap();
+        let report = bootstrap_agent_files(dir.path(), true, false).unwrap();
+        assert!(!report
+            .affected_files
+            .contains(&GEMINI_SETTINGS_REL_PATH.to_string()));
+        assert_eq!(fs::read_to_string(&settings).unwrap(), done);
     }
 
     #[test]

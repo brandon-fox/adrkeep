@@ -140,7 +140,7 @@ enum Commands {
         /// Initial ADR format (v2 or v1)
         #[arg(long)]
         format: Option<String>,
-        /// Bootstrap the .agents/skills/adr-* skill pack, idempotent AGENTS.md section, and .mcp.json
+        /// Bootstrap the .agents/skills/adr-* skill pack, AGENTS.md section, AGENTS.md import in GEMINI.md and an existing CLAUDE.md, and MCP config (.mcp.json, .gemini/settings.json)
         #[arg(long)]
         agents: bool,
         /// Merge adrkeep stdio MCP entry into .mcp.json without overwriting other servers
