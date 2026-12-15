@@ -9,6 +9,10 @@ name: CI
 # the self-test. macOS, Windows, coverage and the wheel builds wait for ready_for_review,
 # which starts a fresh full run (a draft cannot merge, so the gate is not needed earlier).
 #
+# macOS is off PRs and runs on every push to main; release.yml re-runs the macOS tests on the
+# release commit before publish. Kill criterion: if a macOS-only failure ever lands on main,
+# put macOS back on PRs.
+#
 #   rust.yml          specs, lint, tests (Linux/macOS/Windows), coverage; docs-only PRs run just docs-checks
 #   coverage.yml      cargo-llvm-cov to Codacy (Rust changes, not drafts)
 #   wheel.yml         maturin wheel build and zero-dependency smoke test
