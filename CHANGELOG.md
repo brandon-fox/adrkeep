@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/brandon-fox/adrkeep/compare/v0.1.1...v0.1.2) (2026-12-15)
+
+
+### Features
+
+* **agents:** Claude Code plugin and Gemini CLI extension ([#195](https://github.com/brandon-fox/adrkeep/issues/195)) ([2762663](https://github.com/brandon-fox/adrkeep/commit/2762663ccb0305b7e06ec7a83de30aaf74d07a31))
+* **init:** wire Gemini CLI and Claude Code in init --agents ([#192](https://github.com/brandon-fox/adrkeep/issues/192)) ([df1ff53](https://github.com/brandon-fox/adrkeep/commit/df1ff53f06d61bc64769286c9fdd26b3a83d9d65))
+
 ## [0.1.1](https://github.com/brandon-fox/adrkeep/compare/v0.1.0...v0.1.1) (2026-12-14)
 
 
