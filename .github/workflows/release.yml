@@ -96,9 +96,24 @@ jobs:
       contents: read
     uses: $/.github/workflows/links.yml
 
+  tests:
+    # PRs skip macOS (ci.yml), so the release commit must pass the full 3-OS suite here.
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/rust.yml
+    with:
+      full: true # lint and the 3-OS matrix
+      ready: true # macOS and Windows (push event, so macOS is in the matrix)
+      linux: true
+      specs: true
+      docs: false
+      doctests: false
+
   publish:
-    # Tag integrity gates and binary builds must pass before anything reaches PyPI (#54).
-    needs: [release-please, verify-and-attach-binaries, links, wheels, sdist]
+    # Tag integrity gates, binary builds and the macOS tests must pass before anything reaches PyPI (#54).
+    needs: [release-please, verify-and-attach-binaries, links, wheels, sdist, tests]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
