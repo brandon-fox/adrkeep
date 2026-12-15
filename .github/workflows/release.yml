@@ -104,6 +104,10 @@ jobs:
       contents: read
     uses: $/.github/workflows/rust.yml
     with:
+      full: true # lint and the 3-OS matrix
+      ready: true # macOS and Windows (push event, so macOS is in the matrix)
+      linux: true
+      specs: true
       docs: false
       doctests: false
 

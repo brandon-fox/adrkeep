@@ -253,10 +253,6 @@ class PathFilter(unittest.TestCase):
             self.assertIn(f"steps.classify.outputs.{group}", text)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class MacosOffPullRequests(unittest.TestCase):
     """macOS runs on main pushes and on the release commit, never as a PR merge blocker."""
 
@@ -274,3 +270,13 @@ class MacosOffPullRequests(unittest.TestCase):
         jobs = load("release.yml")["jobs"]
         self.assertTrue(jobs["tests"]["uses"].endswith("/.github/workflows/rust.yml"))
         self.assertIn("tests", jobs["publish"]["needs"])
+
+    def test_release_tests_run_the_full_three_os_suite(self):
+        # rust.yml's inputs default to true; release.yml sets them explicitly so a default change can't skip macOS.
+        inputs = load("release.yml")["jobs"]["tests"]["with"]
+        for key in ("full", "ready", "linux", "specs"):
+            self.assertIs(inputs[key], True, key)
+
+
+if __name__ == "__main__":
+    unittest.main()
