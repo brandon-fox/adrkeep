@@ -129,7 +129,7 @@ When a user or CI runner invokes `pyadr accept --json` (or `adrkeep accept --jso
 ### 3.7 Stdio JSON-RPC 2.0 MCP Server (Experimental)
 * [`adrkeep-mcp/src/lib.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-mcp/src/lib.rs), [`tools.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-mcp/src/tools.rs), and [`resources_prompts.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-mcp/src/resources_prompts.rs):
   * `McpServer::handle_line` and `run_stdio` reload `ResolvedConfig` per call, silence notifications (missing `id`), and distinguish JSON-RPC protocol errors (`-32700`, `-32601`, `-32602`, `-32002`) from recoverable tool errors (`isError: true`).
-  * Exposes all **12 tools**, static resource `adr://index`, URI templates `adr://record/{id}` and `adr://schema/{archetype}`, and prompts `check_architectural_compliance` and `draft_adr_for_diff`.
+  * Exposes all **13 tools**, static resource `adr://index`, URI templates `adr://record/{id}` and `adr://schema/{archetype}`, and prompts `check_architectural_compliance` and `draft_adr_for_diff`.
 
 ---
 

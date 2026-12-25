@@ -48,6 +48,11 @@ def _(world, needle):
     assert needle not in world.last.stdout, world.last
 
 
+@then("stdout is empty")
+def _(world):
+    assert world.last.stdout == "", world.last
+
+
 @then(P("stderr contains {needle:q}"))
 def _(world, needle):
     assert needle in world.last.stderr, str(world.last)

@@ -211,6 +211,7 @@ fn prompt_check_compliance(
         &ContextQuery {
             paths,
             diff_base,
+            as_of: None,
             token_budget: DEFAULT_TOKEN_BUDGET,
         },
     ) {

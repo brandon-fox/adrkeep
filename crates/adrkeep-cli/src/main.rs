@@ -31,7 +31,7 @@ use clap::{Parser, Subcommand};
 
 use commands_audit::{run_audit_cmd, run_templates_list, run_templates_show, AuditCliFlags};
 use commands_compat::{run_helper, run_legacy_config, LegacyInitArgs};
-use commands_context::run_context;
+use commands_context::{run_context, run_context_hook};
 use commands_lifecycle::{
     emit_config_error, emit_diagnostics, print_json_envelope, run_commit, run_deprecate, run_index,
     run_init, run_link, run_migrate, run_propose, run_supersede, run_sync, run_transition,
@@ -317,6 +317,14 @@ enum Commands {
         /// Collect changed paths since git base ref (combined with working tree changes)
         #[arg(long)]
         diff: Option<String>,
+        /// Show the decisions in force at a past date (YYYY-MM-DD) or git ref; the paths are
+        /// still today's
+        #[arg(long, conflicts_with = "diff")]
+        as_of: Option<String>,
+        /// Read a Claude Code `PreToolUse` event on stdin and answer with the decisions that
+        /// govern the file about to be edited
+        #[arg(long, conflicts_with_all = ["paths", "diff", "as_of"])]
+        hook: bool,
         /// Maximum output token budget (minimum 100, default 2000)
         #[arg(long, default_value_t = adrkeep_core::context::DEFAULT_TOKEN_BUDGET)]
         token_budget: usize,
@@ -958,8 +966,16 @@ fn main() -> ExitCode {
         Commands::Context {
             paths,
             diff,
+            as_of,
+            hook,
             token_budget,
-        } => run_context(ctx, paths, diff, token_budget),
+        } => {
+            if hook {
+                run_context_hook(ctx)
+            } else {
+                run_context(ctx, paths, diff, as_of, token_budget)
+            }
+        }
         Commands::Commit {
             action,
             paths,

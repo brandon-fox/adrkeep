@@ -109,3 +109,13 @@ def _(world):
 @when(P("I run git {args:q}"))
 def _(world, args):
     world.git(*shlex.split(args))
+
+
+@given(parsers.re(r"everything is committed on (?P<day>[\d-]+)"))
+@when(parsers.re(r"everything is committed on (?P<day>[\d-]+)"))
+def _(world, monkeypatch, day):
+    if not (world.repo / ".git").exists():
+        git_init(world, "main", "Test User", "test@example.com")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", f"{day}T12:00:00")
+    world.git("add", "-A")
+    world.git("commit", "-m", f"state of {day}")

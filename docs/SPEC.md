@@ -62,7 +62,7 @@ adrkeep/
 ├── schemas/                    # Normative Draft 2020-12 JSON Schemas (urn:adrkeep:schema:v1:*)
 ├── crates/
 │   ├── adrkeep-core/           # Domain model, parser, templates, lifecycle, audit, context, bootstrap
-│   ├── adrkeep-mcp/            # Stdio JSON-RPC 2.0 MCP server (12 tools, 3 resources, 2 prompts)
+│   ├── adrkeep-mcp/            # Stdio JSON-RPC 2.0 MCP server (13 tools, 3 resources, 2 prompts)
 │   └── adrkeep-cli/            # Multi-call CLI binary (`adrkeep`) + native `pyadr`/`git-adr` launchers
 └── tests/
     ├── features/               # Executable Gherkin BDD specs (run by tests/bdd)

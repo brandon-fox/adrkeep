@@ -8,7 +8,7 @@
     {
       "name": "adrkeep",
       "source": "./integrations/claude-plugin",
-      "description": "ADR skills (guardrails, propose, lifecycle, review) and the adrkeep MCP server. Needs adrkeep on PATH."
+      "description": "ADR skills (guardrails, propose, lifecycle, review, lineage) and the adrkeep MCP server. Needs adrkeep on PATH."
     }
   ]
 }

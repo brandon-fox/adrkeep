@@ -91,3 +91,36 @@ def _(world, n, needle):
 def _(world, n, code, needle):
     resp = responses(world)[n - 1]
     assert resp["error"]["code"] == code and needle in resp["error"]["message"], resp
+
+
+@then(P("the lineage in MCP response {n:d} is {edge:q} between {nodes:q}"))
+def _(world, n, edge, nodes):
+    graph = json.loads(responses(world)[n - 1]["result"]["content"][0]["text"])
+    assert [f"{e['from']} {e['relation']} {e['to']}" for e in graph["edges"]] == [edge], graph
+    assert " ".join(node["id"] for node in graph["nodes"]) == nodes, graph
+
+
+@then(P("the past decisions in MCP response {n:d} are {ids:q}"))
+def _(world, n, ids):
+    bundle = json.loads(responses(world)[n - 1]["result"]["content"][0]["text"])
+    assert bundle["as_of_commit"], bundle
+    assert " ".join(d["id"] for d in bundle["active_decisions"]) == ids, bundle
+
+
+@when(P("a coding agent is about to edit {rel:q}"))
+def _(world, rel):
+    event = {"hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": {"file_path": str(world.repo / rel)}}
+    world.run(["context", "--hook"], stdin=json.dumps(event))
+
+
+@when(P("the hook receives {event:q}"))
+def _(world, event):
+    world.run(["context", "--hook"], stdin=event)
+
+
+@then(P("the edit goes ahead and the agent is told about {adr_id:q}"))
+def _(world, adr_id):
+    assert world.last.exit_code == 0, world.last
+    answer = world.last.json()["hookSpecificOutput"]
+    assert answer.keys() == {"hookEventName", "additionalContext"}, answer
+    assert f"**{adr_id}**" in answer["additionalContext"], answer

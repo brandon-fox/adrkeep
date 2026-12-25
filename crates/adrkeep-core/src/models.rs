@@ -334,6 +334,9 @@ pub struct DoNotFollowNotice {
 pub struct ContextBundle {
     pub queried_paths: Vec<String>,
     pub diff_base: Option<String>,
+    /// Commit the records were read from, when the query asked for a past state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_of_commit: Option<String>,
     pub token_budget: usize,
     pub token_estimate: usize,
     pub truncated: bool,

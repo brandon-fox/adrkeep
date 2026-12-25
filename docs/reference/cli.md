@@ -564,10 +564,12 @@ Arguments:
 Options:
       --diff <DIFF>                  Collect changed paths since git base ref (combined with working tree changes)
       --repo-root <REPO_ROOT>        Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
+      --as-of <AS_OF>                Show the decisions in force at a past date (YYYY-MM-DD) or git ref; the paths are still today's
       --records-dir <RECORDS_DIR>    Override ADR records directory (takes precedence over environment and config files)
-      --token-budget <TOKEN_BUDGET>  Maximum output token budget (minimum 100, default 2000) [default: 2000]
+      --hook                         Read a Claude Code `PreToolUse` event on stdin and answer with the decisions that govern the file about to be edited
       --json                         Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive              Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
+      --token-budget <TOKEN_BUDGET>  Maximum output token budget (minimum 100, default 2000) [default: 2000]
   -h, --help                         Print help
 ```
 

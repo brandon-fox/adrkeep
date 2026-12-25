@@ -220,6 +220,16 @@ fn is_helper_file(path: &Path, lower_name: &str) -> bool {
     numeric_id.is_none() && !is_draft_xxxx && is_template_name
 }
 
+/// Returns `true` when a file directly in the records directory is a record by its name.
+pub(crate) fn is_record_file(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    name.ends_with(".md") && !is_helper_file(path, &name)
+}
+
 /// Lists sorted ADR `*.md` paths inside `records_dir`, skipping non-ADR helper files
 /// (see `is_helper_file`).
 ///
@@ -239,18 +249,7 @@ pub fn discover_adr_files(records_dir: &Path) -> Result<Vec<PathBuf>, std::io::E
         if !canonical_entry.starts_with(&canonical_records) || !canonical_entry.is_file() {
             continue;
         }
-        let Some(ext) = canonical_entry.extension().and_then(|e| e.to_str()) else {
-            continue;
-        };
-        if !ext.eq_ignore_ascii_case("md") {
-            continue;
-        }
-        let name = canonical_entry
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if is_helper_file(&canonical_entry, &name) {
+        if !is_record_file(&canonical_entry) {
             continue;
         }
         files.push(canonical_entry);
