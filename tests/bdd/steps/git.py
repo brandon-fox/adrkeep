@@ -88,6 +88,11 @@ def _(world, rel):
     assert rel not in files, files
 
 
+@then(P("git does not track {rel:q}"))
+def _(world, rel):
+    assert not world.git("ls-tree", "--name-only", "HEAD", "--", rel).strip()
+
+
 @then(P("git still has {rel:q} staged"))
 def _(world, rel):
     staged = world.git("diff", "--cached", "--name-only").split()

@@ -8,7 +8,6 @@ Run: python3 -m unittest discover tests/ci
 """
 
 import re
-import subprocess
 import unittest
 from pathlib import Path
 
@@ -94,13 +93,16 @@ class SpecCoverage(unittest.TestCase):
         self.assertEqual(sorted(claimed - self.required - planned), [], "renamed or removed requirement")
 
     def test_specs_live_only_under_openspec(self):
-        tracked = subprocess.run(
-            ["git", "ls-files", "*spec.md"], cwd=ROOT, capture_output=True, text=True, check=True
-        ).stdout.splitlines()
         stray = [
-            path
-            for path in tracked
-            if Path(path).name == "spec.md" and not re.match(r"openspec/(specs|changes)/", path)
+            str(path)
+            for folder in ROOT.iterdir()
+            if folder.is_dir() and folder.name not in {".git", "target", "node_modules", "openspec"}
+            for path in folder.rglob("spec.md")
+        ]
+        stray += [
+            str(path)
+            for path in (ROOT / "openspec").rglob("spec.md")
+            if path.relative_to(ROOT).parts[1] not in {"specs", "changes"}
         ]
         self.assertEqual(stray, [])
 

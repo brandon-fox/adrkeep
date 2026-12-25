@@ -1,19 +1,14 @@
 """Every supported command (ADR-0008) runs in at least one feature scenario."""
 
-import json
 import re
-import subprocess
 
-from support import REPO_ROOT, adrkeep_bin
+from support import REPO_ROOT
 
 COMMAND_LINE = re.compile(r'(?:args|I run) "([^"]*)"')
 
 
-def test_every_supported_command_runs_in_a_scenario():
-    report = subprocess.run(
-        [str(adrkeep_bin()), "capabilities", "--json"], capture_output=True, text=True, check=True
-    )
-    commands = json.loads(report.stdout)["data"]["commands"]
+def test_every_supported_command_runs_in_a_scenario(world):
+    commands = world.run(["capabilities", "--json"]).json()["data"]["commands"]
     supported = {c["name"] for c in commands if c["tier"] == "supported"}
     assert supported, "capabilities lists no supported command"
     used = set()
