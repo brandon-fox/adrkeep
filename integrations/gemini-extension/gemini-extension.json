@@ -1,6 +1,6 @@
 {
   "name": "adrkeep",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "ADR skills (guardrails, propose, lifecycle, review) and the adrkeep MCP server. Needs adrkeep on PATH.",
   "mcpServers": {
     "adrkeep": {
