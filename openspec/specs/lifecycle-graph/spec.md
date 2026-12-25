@@ -79,9 +79,9 @@ Once an ADR reaches `rejected`, `deprecated`, or `superseded` (`I3`), lifecycle 
 - **WHEN** `adrkeep init` runs in a repository that already has records but no template ADR
 - **THEN** no `0001` is written and the output names `propose --type template-decision` as the remedy
 
-#### Scenario: pyadr persona stays byte-compatible
+#### Scenario: pyadr persona writes a Format v1 log
 - **WHEN** `pyadr init` runs in an empty directory
-- **THEN** the written files equal the pyadr 0.19 `init` output
+- **THEN** it writes `0000-record-architecture-decisions.md` in MADR 2.1.2 format, `template.md` and `index.md`, and no template ADR
 
 ### Requirement: Template changes are decisions
 `adrkeep propose --type template-decision --template <name>` SHALL draft an ADR with `decides: template`, and `adrkeep accept` on it MUST supersede the previous live template ADR and set `default_archetype` in `.adr.toml`. Each file write is atomic and ordered new ADR, old ADR, config last; multi-file atomicity is NOT claimed. Re-running `accept` completes an interrupted switch idempotently.

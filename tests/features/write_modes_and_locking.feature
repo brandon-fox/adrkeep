@@ -3,7 +3,7 @@ Feature: Writes keep modes and never reuse IDs
   As a platform owner
   I want normal file modes and unique IDs
 
-  @issue-75
+  @issue-75 @req:dual-parser/writes-keep-file-modes
   Scenario: New and rewritten records keep normal file modes and read-only files are refused
     Given an initialized v2 repository
     Then file "docs/adr/0000-record-architecture-decisions.md" has the mode of a newly created file

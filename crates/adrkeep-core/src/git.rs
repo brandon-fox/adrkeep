@@ -520,6 +520,7 @@ mod tests {
         assert_eq!(git.resolve_base_branch("main", false), "origin/dev");
     }
 
+    // @req:packaging-and-compat/hardened-git-cli-wrapper
     #[test]
     fn validate_git_ref_rejects_option_injection_and_traversal() {
         for bad in [

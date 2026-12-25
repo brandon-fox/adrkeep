@@ -4,6 +4,7 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
   As a platform engineer and autonomous coding agent
   I want adrkeep inspect and adrkeep list to extract structured metadata, sections, links, and line-accurate ADR003 errors
 
+  @req:dual-parser/format-v2-yaml-frontmatter-parsing @req:dual-parser/canonical-path-containment-inspection-and-discovery
   Scenario: Inspecting a Format v2 YAML-frontmatter ADR returns structured sections and links
     Given an isolated repository directory with file "docs/adr/0042-use-async-retries.md" containing:
       """
@@ -40,6 +41,7 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
     And JSON path "data.links" has length 1
     And JSON path "data.links.0.target_numeric_id" equals string "0012"
 
+  @req:dual-parser/format-v1-madr-2-1-2-compatibility
   Scenario: Legacy Format v1 MADR 2.1.2 files under .adr INI config parse via list and inspect
     Given an isolated repository directory with file ".adr" containing:
       """
@@ -80,6 +82,7 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
     And JSON path "data.frontmatter.status" equals string "proposed"
     And JSON path "data.frontmatter.deciders" has length 2
 
+  @req:dual-parser/format-v2-yaml-frontmatter-parsing
   Scenario: Invalid calendar date in Format v2 frontmatter emits ADR003 diagnostic
     Given an isolated repository directory with file "docs/adr/0009-invalid-date.md" containing:
       """
@@ -102,6 +105,7 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
     And JSON path "diagnostics.0.line_start" equals integer 3
     And JSON path "diagnostics.0.message" contains string "date"
 
+  @req:dual-parser/format-v1-madr-2-1-2-compatibility
   Scenario: Missing Status bullet in Format v1 record emits ADR003 diagnostic
     Given an isolated repository directory with file "docs/adr/0010-missing-status.md" containing:
       """
@@ -121,6 +125,7 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
     And JSON path "diagnostics.0.line_start" equals integer 1
     And JSON path "diagnostics.0.message" contains string "Status"
 
+  @req:dual-parser/canonical-path-containment-inspection-and-discovery
   Scenario: Inspect rejects path traversal targets outside records_dir with PATH_TRAVERSAL
     Given an isolated repository directory with file "Cargo.toml" containing:
       """
@@ -145,6 +150,7 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
     And JSON path "ok" equals boolean false
     And JSON path "diagnostics.0.code" equals string "PATH_TRAVERSAL"
 
+  @req:dual-parser/records-dir-stays-inside-the-repository-root
   Scenario: records_dir configured outside the repository is refused before any write
     Given an isolated repository directory with file ".adr.toml" containing:
       """
@@ -156,6 +162,7 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
     And JSON path "diagnostics.0.code" equals string "CONFIG_ERROR"
     And file "../victim/index.md" does not exist
 
+  @req:dual-parser/records-dir-stays-inside-the-repository-root
   Scenario: --records-dir still overrides an unsafe records_dir stored in config
     Given an isolated repository directory with file ".adr.toml" containing:
       """

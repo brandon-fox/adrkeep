@@ -4,6 +4,7 @@ Feature: Milestone M0 agent-native discovery, config resolution, and multi-call 
   As an autonomous coding agent and platform engineer
   I want capabilities discovery, legacy .adr INI config parsing, embedded schemas, and multi-call dispatch to work offline
 
+  @req:agent-context-mcp/offline-capability-and-schema-discovery
   Scenario: Capabilities discovery resolves .adr.toml in non-interactive JSON mode
     Given an isolated repository directory with file ".adr.toml" containing:
       """
@@ -20,6 +21,7 @@ Feature: Milestone M0 agent-native discovery, config resolution, and multi-call 
     And JSON path "data.resolved_config.records_dir" equals string "docs/adr"
     And JSON path "data.resolved_config.config_source" equals string "toml"
 
+  @req:agent-context-mcp/offline-capability-and-schema-discovery
   Scenario: Capabilities expose the tier of every command
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "capabilities --json"
@@ -29,6 +31,7 @@ Feature: Milestone M0 agent-native discovery, config resolution, and multi-call 
     And the entry named "mcp" in JSON array "data.commands" has "tier" equal to "experimental"
     And the entry named "accept" in JSON array "data.commands" has "tier" equal to "supported"
 
+  @req:dual-parser/six-tier-configuration-precedence-and-config-command
   Scenario: Legacy pyadr .adr INI configuration resolves cleanly via adrkeep config
     Given an isolated repository directory with file ".adr" containing:
       """
@@ -41,6 +44,7 @@ Feature: Milestone M0 agent-native discovery, config resolution, and multi-call 
     And JSON path "data.records_dir" equals string "doc/decisions"
     And JSON path "data.config_source" equals string "legacy_ini"
 
+  @req:packaging-and-compat/multi-call-persona-dispatch-without-bare-adr-collision
   Scenario: Multi-call symlink dispatch identifies pyadr and git-adr personas
     Given an isolated repository directory
     When I invoke a symlink named "pyadr" with args "capabilities --json"
@@ -50,6 +54,7 @@ Feature: Milestone M0 agent-native discovery, config resolution, and multi-call 
     Then the command exits with code 0
     And JSON path "data.invoked_as" equals string "git-adr"
 
+  @req:agent-context-mcp/offline-capability-and-schema-discovery
   Scenario: Embedded Draft 2020-12 schemas are served offline via adrkeep schema
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "schema envelope --json"
@@ -60,6 +65,7 @@ Feature: Milestone M0 agent-native discovery, config resolution, and multi-call 
     Then the command exits with code 0
     And JSON path "data.title" equals string "ADRFormatV2Frontmatter"
 
+  @req:dual-parser/six-tier-configuration-precedence-and-config-command
   Scenario: Global --records-dir CLI override takes precedence over .adr.toml
     Given an isolated repository directory with file ".adr.toml" containing:
       """
@@ -71,6 +77,7 @@ Feature: Milestone M0 agent-native discovery, config resolution, and multi-call 
     And JSON path "data.resolved_config.records_dir" equals string "custom/decisions"
     And JSON path "data.resolved_config.config_source" equals string "cli"
 
+  @req:agent-context-mcp/universal-cli-json-envelope-and-non-interactive-safety
   Scenario: Invalid CLI invocation emits JSON envelope with CLI_USAGE_ERROR when --json is passed
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "--json nonexistent-subcmd"
@@ -79,6 +86,7 @@ Feature: Milestone M0 agent-native discovery, config resolution, and multi-call 
     And JSON path "exit_code" equals integer 2
     And JSON path "diagnostics.0.code" equals string "CLI_USAGE_ERROR"
 
+  @req:dual-parser/six-tier-configuration-precedence-and-config-command
   Scenario: Config set and get update .adr.toml and legacy pyadr config writes .adr INI
     Given an isolated repository directory with file ".adr.toml" containing:
       """

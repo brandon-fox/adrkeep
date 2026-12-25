@@ -4,6 +4,7 @@ Feature: Audit enforces the template decision and empty-section rules
   As a maintainer gating merges on adrkeep audit
   I want drift from the template ADR and unwritten sections to fail the audit
 
+  @req:templates-and-audit/template-decision-consistency-adr014
   Scenario: Config edited without a decision is reported
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "init --json"
@@ -12,6 +13,7 @@ Feature: Audit enforces the template decision and empty-section rules
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR014"
 
+  @req:templates-and-audit/template-decision-consistency-adr014
   Scenario: A repository with no template ADR stays green
     Given an isolated repository directory
     When I invoke the "pyadr" entrypoint with args "init"
@@ -19,6 +21,7 @@ Feature: Audit enforces the template decision and empty-section rules
     Then the command exits with code 0
     And JSON path "data.template_decision" is null
 
+  @req:templates-and-audit/template-decision-consistency-adr014 @req:templates-and-audit/records-follow-the-template-in-force
   Scenario: The first template ADR turns enforcement on
     Given an isolated repository directory with file "docs/adr/0003-keep-postgres.md" containing:
       """
@@ -54,6 +57,7 @@ Feature: Audit enforces the template decision and empty-section rules
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR014"
 
+  @req:templates-and-audit/template-decision-consistency-adr014
   Scenario: Two live template ADRs are reported
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "init --json"
@@ -85,6 +89,7 @@ Feature: Audit enforces the template decision and empty-section rules
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR014"
 
+  @req:templates-and-audit/template-decision-consistency-adr014
   Scenario: A template ADR naming an unknown archetype is reported
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "init --json"
@@ -116,6 +121,7 @@ Feature: Audit enforces the template decision and empty-section rules
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR014"
 
+  @req:templates-and-audit/empty-required-sections-adr015
   Scenario: An empty Decision section fails
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "init --json"
@@ -143,6 +149,7 @@ Feature: Audit enforces the template decision and empty-section rules
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR015"
 
+  @req:templates-and-audit/records-follow-the-template-in-force
   Scenario: A record written before a template switch keeps its template
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "init --json"
@@ -173,6 +180,7 @@ Feature: Audit enforces the template decision and empty-section rules
     And I invoke the "adrkeep" entrypoint with args "audit --deny-warnings"
     Then the command exits with code 0
 
+  @req:templates-and-audit/records-follow-the-template-in-force
   Scenario: A draft accepted after a switch must follow the new template
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "init --json"

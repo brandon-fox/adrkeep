@@ -1,0 +1,119 @@
+"""Every OpenSpec requirement has a running test, and every `@req:` tag names a requirement.
+
+A test claims a requirement with `@req:<capability>/<requirement-slug>`: as a tag on a scenario
+in tests/features/, or, where a black-box scenario cannot reach the behavior, as a comment
+directly above a Rust or Python test. `@pending` scenarios do not count.
+
+Run: python3 -m unittest discover tests/ci
+"""
+
+import re
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SPECS = ROOT / "openspec" / "specs"
+TAG = re.compile(r"@req:([a-z0-9-]+/[a-z0-9-]+)")
+SCENARIO = re.compile(r"^\s*(Scenario|Scenario Outline):")
+TEST_FUNCTION = re.compile(r"^\s*(fn \w+\(|def \w+\()")
+# What may stand between a claim and its test function.
+ABOVE_TEST = re.compile(r"^\s*(//|#)")
+
+
+def slug(heading):
+    return re.sub(r"[^a-z0-9]+", "-", heading.lower()).strip("-")
+
+
+def requirements(spec_text):
+    return {slug(name) for name in re.findall(r"^### Requirement:(.*)$", spec_text, re.MULTILINE)}
+
+
+def feature_claims(text):
+    """(requirement, runs) for each tagged scenario of one feature file."""
+    claims, tags = [], ""
+    for line in text.splitlines():
+        if line.strip().startswith("@"):
+            tags += f" {line}"
+        elif SCENARIO.match(line):
+            runs = "@pending" not in tags.split()
+            claims += [(req, runs) for req in TAG.findall(tags)]
+            tags = ""
+        elif line.strip() and not line.strip().startswith("#"):
+            tags = ""
+    return claims
+
+
+def code_claims(text):
+    """(requirement, runs) for each `@req:` comment; it runs only when it sits on a test function."""
+    lines = text.splitlines()
+    claims = []
+    for i, line in enumerate(lines):
+        if not ABOVE_TEST.match(line):
+            continue
+        rest = [following for following in lines[i:] if not ABOVE_TEST.match(following)]
+        on_test = bool(rest) and TEST_FUNCTION.match(rest[0]) is not None
+        claims += [(req, on_test) for req in TAG.findall(line)]
+    return claims
+
+
+def capability_specs():
+    return {path.parent.name: path.read_text(encoding="utf-8") for path in SPECS.glob("*/spec.md")}
+
+
+def all_claims():
+    claims = []
+    for path in (ROOT / "tests" / "features").glob("*.feature"):
+        claims += feature_claims(path.read_text(encoding="utf-8"))
+    code = [*(ROOT / "crates").rglob("*.rs"), ROOT / "tests" / "wheel_smoke.py"]
+    for path in code:
+        claims += code_claims(path.read_text(encoding="utf-8"))
+    return claims
+
+
+class SpecCoverage(unittest.TestCase):
+    def setUp(self):
+        self.required = {
+            f"{capability}/{name}"
+            for capability, text in capability_specs().items()
+            for name in requirements(text)
+        }
+        self.claims = all_claims()
+
+    def test_every_requirement_has_a_running_test(self):
+        covered = {req for req, runs in self.claims if runs}
+        self.assertEqual(sorted(self.required - covered), [], "tag a test with @req:<capability>/<slug>")
+
+    def test_every_tag_names_a_requirement(self):
+        planned = {
+            f"{path.parent.name}/{name}"
+            for path in (ROOT / "openspec" / "changes").glob("*/specs/*/spec.md")
+            for name in requirements(path.read_text(encoding="utf-8"))
+        }
+        claimed = {req for req, _ in self.claims}
+        self.assertEqual(sorted(claimed - self.required - planned), [], "renamed or removed requirement")
+
+    def test_specs_live_only_under_openspec(self):
+        tracked = subprocess.run(
+            ["git", "ls-files", "*spec.md"], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout.splitlines()
+        stray = [
+            path
+            for path in tracked
+            if Path(path).name == "spec.md" and not re.match(r"openspec/(specs|changes)/", path)
+        ]
+        self.assertEqual(stray, [])
+
+
+class ClaimParsing(unittest.TestCase):
+    def test_pending_scenarios_do_not_run(self):
+        text = "  @pending @req:cap/a\n  Scenario: x\n    Given y\n\n  @issue-1 @req:cap/b\n  Scenario Outline: z\n"
+        self.assertEqual(feature_claims(text), [("cap/a", False), ("cap/b", True)])
+
+    def test_a_comment_counts_only_directly_above_a_test_function(self):
+        rust = "    // @req:cap/a\n    #[test]\n    fn checks_a() {}\n\n// @req:cap/b\nconst X: u8 = 1;\n"
+        self.assertEqual(code_claims(rust), [("cap/a", True), ("cap/b", False)])
+
+
+if __name__ == "__main__":
+    unittest.main()

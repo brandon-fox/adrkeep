@@ -105,3 +105,9 @@ def _(world, rel):
 @when(P("I make file {rel:q} read-only"))
 def _(world, rel):
     (world.repo / rel).chmod(0o444)
+
+
+@then(P("every line of file {rel:q} ends with CRLF"))
+def _(world, rel):
+    data = (world.repo / rel).read_bytes()
+    assert data.count(b"\r\n") == data.count(b"\n") > 0, data

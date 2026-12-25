@@ -4,6 +4,7 @@ Feature: Milestone M3 3-tier sandboxed templates, code audits, and reporters
   As a platform engineer and CI pipeline maintainer
   I want adrkeep propose --type, adrkeep templates, adrkeep audit --fix, and GitHub reporters to enforce team standards
 
+  @req:templates-and-audit/three-tier-sandboxed-minijinja-archetypes
   Scenario: 3-tier repo-local template override renders via propose and security-waiver enforces 180-day TTL
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "init --format v2 --json"
@@ -81,6 +82,7 @@ Feature: Milestone M3 3-tier sandboxed templates, code audits, and reporters
     Then the command exits with code 1
     And findings include rule "ADR004" with exact line_start and rule "ADR004"
 
+  @req:templates-and-audit/repository-scope-and-source-citation-scanning
   Scenario: Repo scan detects ADR010 dead globs and ADR011 stale code references under GitHub reporter
     Given an initialized v2 repository
     And file "docs/adr/0002-legacy-auth.md" containing:
@@ -143,6 +145,7 @@ Feature: Milestone M3 3-tier sandboxed templates, code audits, and reporters
     When I run "adrkeep audit --deny-warnings --format github"
     Then the command exits with code 1
 
+  @req:templates-and-audit/core-structural-and-link-audit-rules
   Scenario: adrkeep audit --fix repairs ADR002 filename-slug drift cleanly
     Given an initialized v2 repository
     And file "docs/adr/0002-wrong-slug.md" containing:
@@ -175,6 +178,7 @@ Feature: Milestone M3 3-tier sandboxed templates, code audits, and reporters
     And file "docs/adr/0002-use-postgresql-storage.md" exists
     And file "docs/adr/0002-wrong-slug.md" does not exist
 
+  @req:templates-and-audit/repository-scope-and-source-citation-scanning
   Scenario: Repo scan excludes openspec living specs and deltas from ADR011 stale citation warnings
     Given an initialized v2 repository
     And file "openspec/specs/lifecycle-graph/spec.md" containing:

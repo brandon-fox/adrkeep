@@ -3,7 +3,7 @@ Feature: Repository root discovery
   As a developer working in a subfolder
   I want commands to use the git top-level unless told otherwise
 
-  @issue-105
+  @issue-105 @req:dual-parser/repository-root-discovery
   Scenario: Commands find the repository root from a subfolder
     Given an initialized git repository with branch "main"
     When I invoke the "adrkeep" entrypoint with args "init --format v2 --json"
@@ -13,7 +13,7 @@ Feature: Repository root discovery
     And file "docs/adr/XXXX-from-subdir.md" exists
     And file "src/m1/docs/adr/XXXX-from-subdir.md" does not exist
 
-  @issue-105
+  @issue-105 @req:dual-parser/repository-root-discovery
   Scenario: An explicit repository root wins over discovery
     Given an initialized git repository with branch "main"
     When I invoke the "adrkeep" entrypoint with args "init --format v2 --json"
@@ -22,7 +22,7 @@ Feature: Repository root discovery
     Then the command exits with code 0
     And file "src/m1/docs/adr/0000-record-architecture-decisions.md" exists
 
-  @issue-105
+  @issue-105 @req:dual-parser/repository-root-discovery
   Scenario: A package with its own pyproject settings inside a larger repository keeps its root
     Given an initialized git repository with branch "main"
     And file "pkg/pyproject.toml" containing:
@@ -35,7 +35,7 @@ Feature: Repository root discovery
     Then the command exits with code 0
     And file "pkg/decisions/XXXX-in-package.md" exists
 
-  @issue-105
+  @issue-105 @req:dual-parser/repository-root-discovery
   Scenario: A nested .adr.toml between the subfolder and the git root wins
     Given an initialized git repository with branch "main"
     And file "svc/.adr.toml" containing:

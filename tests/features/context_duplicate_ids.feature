@@ -34,7 +34,7 @@ Feature: Context fails closed on duplicate ADR IDs
       # Beta
       """
 
-  @issue-106
+  @issue-106 @req:agent-context-mcp/context-fails-closed-on-duplicate-ids
   Scenario: The CLI refuses an ambiguous record set
     When I invoke the "adrkeep" entrypoint with args "context --json"
     Then the command exits with code 1
@@ -43,7 +43,7 @@ Feature: Context fails closed on duplicate ADR IDs
     And stdout contains "0001-gamma.md"
     And JSON field "ok" is false
 
-  @issue-106
+  @issue-106 @req:agent-context-mcp/context-fails-closed-on-duplicate-ids
   Scenario: The MCP tool refuses an ambiguous record set
     When I stream JSON-RPC requests to "adrkeep mcp" without network:
       """

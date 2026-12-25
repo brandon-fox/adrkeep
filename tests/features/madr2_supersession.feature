@@ -6,7 +6,7 @@ Feature: MADR 2 supersession matches pyadr
   Background:
     Given an initialized v2 repository
 
-  @issue-78
+  @issue-78 @req:templates-and-audit/madr-2-one-sided-supersession
   Scenario: A one-sided MADR 2 "superseded by" passes like pyadr
     Given file "docs/adr/0002-old-way.md" containing:
       """

@@ -3,7 +3,7 @@ Feature: propose --branch works on repositories whose default branch is not main
   As a developer on a master-only repository
   I want the ADR branch cut from the real default branch when none is configured
 
-  @issue-57
+  @issue-57 @req:packaging-and-compat/propose-branch-finds-the-default-branch
   Scenario: A master-only repository without config
     Given an initialized git repository with branch "master"
     When I invoke the "adrkeep" entrypoint with args "init --format v2 --json"

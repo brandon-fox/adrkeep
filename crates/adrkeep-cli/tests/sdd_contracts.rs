@@ -534,15 +534,20 @@ fn openspec_living_specs_conform_to_structure_and_context_budget() {
         "openspec/config.yaml must exist"
     );
 
-    for cap in [
-        "dual-parser",
-        "lifecycle-graph",
-        "templates-and-audit",
-        "agent-context-mcp",
-        "packaging-and-compat",
-        "release-readiness-gates",
-    ] {
-        let path = root.join("openspec/specs").join(cap).join("spec.md");
+    let mut capabilities: Vec<_> = std::fs::read_dir(root.join("openspec/specs"))
+        .expect("read openspec/specs")
+        .map(|entry| entry.expect("directory entry").path())
+        .filter(|path| path.is_dir())
+        .collect();
+    capabilities.sort();
+    assert!(
+        !capabilities.is_empty(),
+        "openspec/specs holds no capability"
+    );
+
+    for dir in capabilities {
+        let cap = dir.file_name().unwrap_or_default().to_string_lossy();
+        let path = dir.join("spec.md");
         let raw = std::fs::read_to_string(&path)
             .unwrap_or_else(|err| panic!("missing OpenSpec spec {}: {err}", path.display()));
         let lines = raw.lines().count();

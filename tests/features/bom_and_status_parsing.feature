@@ -6,7 +6,7 @@ Feature: BOM files and MADR 3/4 statuses parse
   Background:
     Given an initialized v2 repository
 
-  @issue-80
+  @issue-80 @req:dual-parser/bom-and-madr-3-4-status-parsing
   Scenario: A UTF-8 BOM does not break either format and survives a lifecycle write
     Given file "docs/adr/0004-bom-v1.md" with a UTF-8 BOM containing:
       """
@@ -51,7 +51,7 @@ Feature: BOM files and MADR 3/4 statuses parse
     And file "docs/adr/0005-bom-v2.md" still starts with a UTF-8 BOM
     And ADR "0005" has status "deprecated" and format_version "v2_frontmatter"
 
-  @issue-147
+  @issue-147 @req:dual-parser/bom-and-madr-3-4-status-parsing
   Scenario: Format v2 accepts MADR 3/4 status spellings
     Given file "docs/adr/0002-use-x.md" containing:
       """
@@ -122,7 +122,7 @@ Feature: BOM files and MADR 3/4 statuses parse
     And ADR "0002" has status "accepted" and format_version "v2_frontmatter"
     And ADR "0003" has status "superseded" and frontmatter "superseded_by" equal to "0004"
 
-  @issue-147
+  @issue-147 @req:dual-parser/bom-and-madr-3-4-status-parsing
   Scenario: A capitalized v2 status stays writable by lifecycle commands
     Given an initialized v2 repository
     And file "docs/adr/0002-old-way.md" containing:

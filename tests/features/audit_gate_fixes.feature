@@ -3,7 +3,7 @@ Feature: Audit gate tells the truth
   As a CI owner
   I want sequential proposals accepted and a missing records directory refused
 
-  @issue-146
+  @issue-146 @req:templates-and-audit/adr002-honors-the-sequential-id-strategy
   Scenario: A sequential proposal passes audit but is still blocked by the merge gate
     Given an initialized v2 repository
     When I invoke the "adrkeep" entrypoint with args "config set id_strategy sequential"
@@ -15,7 +15,7 @@ Feature: Audit gate tells the truth
     When I invoke the "adrkeep" entrypoint with args "audit --pre-merge --format json"
     Then the command exits with code 1
 
-  @issue-104
+  @issue-104 @req:templates-and-audit/audit-refuses-a-missing-records-directory
   Scenario: Audit refuses a records directory that does not exist
     Given an isolated repository directory with file ".adr.toml" containing:
       """
@@ -25,7 +25,7 @@ Feature: Audit gate tells the truth
     Then the command exits with code 2
     And the JSON diagnostics contain code "CONFIG_ERROR"
 
-  @issue-104
+  @issue-104 @req:templates-and-audit/audit-refuses-a-missing-records-directory
   Scenario: Audit under the pyadr compatibility mode keeps pyadr's behaviour for a missing directory
     Given an isolated repository directory with file ".adr.toml" containing:
       """
@@ -34,7 +34,7 @@ Feature: Audit gate tells the truth
     When I invoke the "adrkeep" entrypoint with args "audit --compat-pyadr"
     Then the command exits with code 0
 
-  @issue-104
+  @issue-104 @req:templates-and-audit/audit-refuses-a-missing-records-directory
   Scenario: An existing but empty records directory still passes
     Given an isolated repository directory with file "docs/adr/.gitkeep" containing:
       """

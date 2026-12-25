@@ -4,6 +4,7 @@ Feature: Agent-native discovery, scoped negative guardrails, and stdio MCP
   As an autonomous coding agent
   I want deterministic scoped JSON context, non-interactive drafting, and MCP tools
 
+  @req:agent-context-mcp/scoped-context-resolution-and-invariant-i6-guardrails
   Scenario: Scoped context returns accepted ADRs and warns against superseded ones
     Given an initialized v2 repository
     And an accepted ADR "0042" affecting "src/payments/**"
@@ -14,6 +15,7 @@ Feature: Agent-native discovery, scoped negative guardrails, and stdio MCP
     And JSON "data.active_decisions" contains only ID "0042"
     And JSON "data.do_not_follow" contains IDs "0012" and "0019"
 
+  @req:agent-context-mcp/built-in-offline-stdio-mcp-server
   Scenario: Built-in stdio MCP server handles initialize and adr_context_for_paths
     Given an initialized v2 repository with ADR "0042" affecting "src/payments/**"
     When I stream JSON-RPC "initialize" and "tools/call" for "adr_context_for_paths" to "adrkeep mcp"

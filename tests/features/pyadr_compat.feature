@@ -4,6 +4,7 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
   As a platform engineer running Python 3.12+
   I want legacy pyadr and git-adr commands to honor existing .adr configs and MADR 2.1.2 files
 
+  @req:packaging-and-compat/drop-in-pyadr-and-git-adr-workflow-shims @req:lifecycle-graph/proposed-draft-promotion-and-rejection
   Scenario: Accepting a proposed legacy MADR 2.1.2 ADR via the pyadr shim
     Given an initialized git repository with branch "main"
     And a legacy ".adr" INI file configuring "records-dir = doc/decisions"
@@ -15,6 +16,7 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     And file "doc/decisions/XXXX-replace-pyadr.md" does not exist
     And file "doc/decisions/0002-replace-pyadr.md" preserves MADR 2.1.2 bullet metadata with status "accepted"
 
+  @req:packaging-and-compat/drop-in-pyadr-and-git-adr-workflow-shims @req:templates-and-audit/schema-placeholder-ttl-and-pre-merge-rules
   Scenario: pyadr check-adr-repo allows XXXX drafts while git-adr pre-merge-checks blocks them
     Given a repository with a proposed ADR "docs/adr/XXXX-draft-decision.md"
     When I invoke the binary as "pyadr" with args "check-adr-repo"
@@ -23,6 +25,7 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR006"
 
+  @req:packaging-and-compat/drop-in-pyadr-and-git-adr-workflow-shims
   Scenario: pyadr audit honors explicit --pre-merge flag for ADR006 blocking
     Given a repository with a proposed ADR "docs/adr/XXXX-draft-decision.md"
     When I invoke the binary as "pyadr" with args "audit --pre-merge"
@@ -30,6 +33,7 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     And stderr or stdout reports rule "ADR006"
 
   # Issue #53
+  @req:lifecycle-graph/proposed-draft-promotion-and-rejection
   Scenario: accept XXXX promotes the lone draft like pyadr
     Given an isolated repository directory with file "docs/adr/XXXX-use-d.md" containing:
       """
@@ -48,6 +52,7 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     And file "docs/adr/XXXX-use-d.md" does not exist
 
   # Issue #52
+  @req:dual-parser/format-preserving-atomic-writes
   Scenario: Accepting a v1 record leaves body bullets under a Setext heading untouched
     Given an isolated repository directory with file "docs/adr/0001-use-c.md" containing:
       """
@@ -66,6 +71,7 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     And the file "docs/adr/0001-use-c.md" contains "* Status: example in body"
 
   # Issue #51
+  @req:lifecycle-graph/filename-sync-never-overwrites-another-file
   Scenario: Targeted sync-filename refuses to overwrite another ADR
     Given an isolated repository directory with file "docs/adr/XXXX-a.md" containing:
       """
@@ -94,6 +100,7 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     And the file "docs/adr/XXXX-b.md" contains "body-of-b"
     And the file "docs/adr/XXXX-a.md" contains "body-of-a"
 
+  @req:packaging-and-compat/pyadr-global-options-are-accepted
   Scenario: pyadr and git-adr accept cleo global options before or after the command
     Given an initialized git repository with branch "main"
     When I invoke the binary as "pyadr" with args "init -n"
@@ -107,6 +114,7 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     When I invoke the binary as "pyadr" with args "check-adr-repo --no-interaction --quiet --verbose"
     Then the command exits with code 0
 
+  @req:packaging-and-compat/pyadr-global-options-are-accepted
   Scenario: Global options after helper title text are not treated as title words
     Given an initialized git repository with branch "main"
     When I invoke the binary as "pyadr" with args "helper title-lowercase 'Use Postgres' --quiet -v"
