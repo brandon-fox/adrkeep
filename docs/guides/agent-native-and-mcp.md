@@ -38,7 +38,7 @@ Non-interactive mode activates automatically when **any** of these is true:
 Agents should never guess flags, archetype fields, or JSON structures:
 
 ```bash
-# Discover active commands, ADR001-ADR013 catalog, and resolved config
+# Discover active commands, the audit rule catalog, and resolved config
 adrkeep capabilities --json
 
 # Print embedded Draft 2020-12 JSON Schemas offline
@@ -179,7 +179,7 @@ Or target a specific repository root: `"args": ["--repo-root", "/path/to/repo", 
 
 | Tool Name | Status | Purpose |
 | :--- | :--- | :--- |
-| `adr_capabilities` | **Ready** | Return active commands, `ADR001`–`ADR011` catalog, and resolved config |
+| `adr_capabilities` | **Ready** | Return active commands, the audit rule catalog, and resolved config |
 | `adr_get` | **Ready** | Parse and return a single `AdrRecord` by ID, stem, slug, or path |
 | `adr_list` | **Ready** | List parsed ADR records (optional `status` filter) |
 | `adr_list_templates` | **Ready** | List resolved 3-tier archetypes and `schema.yaml` requirements |
@@ -188,7 +188,7 @@ Or target a specific repository root: `"args": ["--repo-root", "/path/to/repo", 
 | `adr_reject` | **Ready** | Promote a proposed ADR to `rejected` with a sequential ID |
 | `adr_deprecate` | **Ready** | Deprecate an `accepted` ADR with optional reason |
 | `adr_supersede` | **Ready** | Atomically supersede an ADR with DAG validation (`accept` flag optional) |
-| `adr_audit` | **Ready** | Run `ADR001`–`ADR011` audit (`pre_merge`, `compat_pyadr`, `fix`) |
+| `adr_audit` | **Ready** | Run the audit (`pre_merge`, `compat_pyadr`, `fix`) |
 | `adr_context_for_paths` | **Ready** | Token-budgeted active ADRs and `do_not_follow` guardrails (`adrkeep context`) |
 | `adr_search` | **Ready** | Offline ranked search across ADR IDs, titles, tags, `affects:` globs, and Markdown bodies |
 

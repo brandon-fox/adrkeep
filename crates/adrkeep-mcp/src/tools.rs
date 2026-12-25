@@ -49,7 +49,7 @@ pub(crate) fn handle_tool_call(server: &McpServer, id: Value, params: &Value) ->
     }
 }
 
-/// Returns `CapabilitiesReport` describing live commands, `ADR001`–`ADR011`, and resolved config.
+/// Returns `CapabilitiesReport` describing live commands, the audit rule catalog, and resolved config.
 fn call_capabilities(server: &McpServer, id: Value) -> RpcResponse {
     let cfg = match server.load_config() {
         Ok(c) => c,
@@ -414,7 +414,7 @@ pub(crate) fn tools_manifest() -> Value {
             ),
             tool_entry(
                 "adr_audit",
-                "Run full ADR001-ADR013 repository compliance audit.",
+                "Run the full repository compliance audit.",
                 &[],
                 json!({
                     "pre_merge": { "type": "boolean" },

@@ -1,4 +1,4 @@
-//! Individual governance rule evaluators (`ADR001`–`ADR009`).
+//! Individual governance rule evaluators for single records and the record set.
 //!
 //! Each check maps findings back to exact 1-indexed YAML frontmatter or Markdown
 //! line numbers via `ParsedAuditDoc`. `ADR010` and `ADR011` live in `repo_scan.rs`.

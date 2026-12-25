@@ -1,4 +1,4 @@
-//! Governance audit engine implementing rules `ADR001`–`ADR011`.
+//! Governance audit engine: runs every rule in `builtin_rule_catalog`.
 //!
 //! # Execution Pipeline
 //!
@@ -60,7 +60,7 @@ impl Default for AuditOptions {
     }
 }
 
-/// Audits all ADR records and (unless `CompatPyadr`) repository source files against `ADR001`–`ADR011`.
+/// Audits all ADR records and (unless `CompatPyadr`) repository source files against the built-in rules.
 ///
 /// Grandfathered findings stay in `AuditReport::findings` with `is_grandfathered = true`
 /// for transparency while being excluded from `error_count` and `warning_count`.

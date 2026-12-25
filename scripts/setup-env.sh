@@ -173,7 +173,7 @@ install_maturin() {
     return 0
   fi
 
-  local maturin_venv="$HOME/.local/share/adrkit-tools/maturin-venv"
+  local maturin_venv="$HOME/.local/share/adrkeep-tools/maturin-venv"
   echo "Installing hash-verified maturin==1.16.0 into $maturin_venv..."
   rm -rf "$maturin_venv"
   mkdir -p "$(dirname "$maturin_venv")"
@@ -190,19 +190,19 @@ install_maturin() {
 }
 
 warm_workspace_and_shims() {
-  echo "Warming Cargo dependencies and installing adrkit CLI shims..."
+  echo "Warming Cargo dependencies and installing adrkeep CLI shims..."
   (
     cd "$REPO_ROOT"
     cargo fetch --locked
-    cargo build --locked -p adrkit-cli
+    cargo build --locked -p adrkeep-cli
   )
 
   local bin_name
-  for bin_name in adr pyadr git-adr; do
+  for bin_name in adrkeep pyadr git-adr; do
     install -m 0755 "$REPO_ROOT/target/debug/$bin_name" "$LOCAL_BIN/$bin_name"
   done
 
-  "$LOCAL_BIN/adr" --repo-root "$REPO_ROOT" capabilities --json >/dev/null
+  "$LOCAL_BIN/adrkeep" --repo-root "$REPO_ROOT" capabilities --json >/dev/null
 }
 
 configure_bashrc
@@ -212,4 +212,4 @@ install_cargo_deny
 install_maturin
 warm_workspace_and_shims
 
-echo "adrkit environment setup complete."
+echo "adrkeep environment setup complete."

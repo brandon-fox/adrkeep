@@ -1,6 +1,6 @@
 # Technical Architecture Overview: `adrkeep`
 
-**Status:** Baseline Architecture Overview (M0–M4 implemented; v0.1.0 published to PyPI; v0.1 scope per [ADR-0008](./adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md))  
+**Status:** Baseline Architecture Overview (released on PyPI; scope per [ADR-0008](./adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md))  
 **Target Architecture:** Pure safe Rust static multi-call binary (`adrkeep` / `pyadr` / `git-adr`; bare `adr` dropped per [ADR-0004](./adr/0004-rename-to-adrkeep-and-drop-bare-adr-binary.md)) + zero-dependency `maturin` Python wheels (`py3-none-<platform>.whl`)  
 **Companion Documents & Normative Contracts:**
 * Living Capability Specifications (Normative Behavioral "What"): [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/)
@@ -38,7 +38,7 @@ flowchart TD
     core --> cfg["ResolvedConfig (.adr.toml / pyproject.toml / .adr / git)"]
     core --> parser["Dual Parser & Atomic Writer (Format v1 + v2)"]
     core --> tpl["3-Tier Sandboxed minijinja + schema.yaml Engine"]
-    core --> audit["Audit Engine (ADR001 - ADR013)"]
+    core --> audit["Audit Engine"]
     core --> ctx["Scoped Agent Context Resolver (globs + diff + I6 guardrails)"]
 
     audit --> out["Outputs (Text / CLI JSON Envelope / GitHub; SARIF deferred)"]
@@ -103,18 +103,3 @@ flowchart LR
 1. **SDD (OpenSpec + JSON Schemas):** Behavioral deltas are proposed in `openspec/changes/`, validated via `openspec validate --all --strict`, and archived into `openspec/specs/<capability>/spec.md`. JSON outputs are verified in [`sdd_contracts.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/tests/sdd_contracts.rs).
 2. **BDD (pytest-bdd, black box; ADR-0009):** User-visible CLI, compatibility, lifecycle, audit, context, and MCP behaviors live in `tests/features/*.feature`.
 3. **TDD (`cargo test --workspace`):** In-memory unit tests, `proptest` property tests, and Python wheel smoke checks (`tests/wheel_smoke.py`).
-
----
-
-## 4. Implementation Status (Milestones M0–M5)
-
-The milestones record what was built. What is *supported* is narrower: [ADR-0008](./adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md) puts `migrate`, SARIF, fleet aggregation, and the four extra archetypes in a deferred tier, and agent/MCP features in an experimental tier.
-
-| Milestone | Scope | Current Status |
-| :--- | :--- | :--- |
-| **M0: SDD Foundation & CLI Skeleton** | Cargo workspace, JSON envelope, `capabilities`, `schema`, `config`, multi-call `argv[0]`, stdio MCP skeleton | **Implemented** |
-| **M1: Config, Dual Parser & Writer** | 6-tier `ResolvedConfig`, Unicode slugifier, Format v1/v2 `pulldown-cmark` parser, atomic writer, `inspect`/`list`, `PATH_TRAVERSAL` guard | **Implemented** |
-| **M2: Lifecycle Core & Compat Shims** | `init`, `propose`, `accept`, `reject`, `deprecate`, atomic `supersede`, `index`/`toc`, `sync`, `migrate`, `config [get\|set\|list]`, `pyadr`/`git-adr` shims | **Implemented** |
-| **M3: Sandboxed Templates & Audit Engine** | 3-tier `minijinja` loader, 6 built-in archetypes + `schema.yaml`, `ADR001`–`ADR011` engine, `text`/`json`/`sarif`/`github` reporters | **Implemented** |
-| **M4: Scoped Agent Context, Full MCP & Bootstrap** | `adrkeep context` (globs + git diff + token budget + `I6` `do_not_follow`), 12-tool + resources + prompts `adrkeep mcp`, `init --agents`/`--mcp`, `migrate --dry-run` | **Implemented** |
-| **M5: Wheel Release & Fleet Scorecards** | Cross-platform `maturin` PyPI wheel releases (v0.1.0 published), read-only `release` gates; Criterion SLO benchmarks and `adrkeep fleet-summarize` deferred | **Wheels shipped; rest deferred** |
