@@ -19,7 +19,7 @@ inputs:
     description: Fail on warnings too.
     default: "false"
   comment:
-    description: Keep one pull request comment listing the decisions that cover the changed files (experimental). Needs `pull-requests write`.
+    description: Keep one pull request comment listing the decisions that cover the changed files (experimental). Needs `pull-requests write` and the `gh` command, which GitHub-hosted runners have.
     default: "false"
   token:
     description: Token used for the comment.
@@ -30,12 +30,13 @@ runs:
   steps:
     - name: Audit ADRs
       shell: bash
-      # `-I` keeps modules in the checked-out repository from shadowing the standard library.
-      run: python3 -I "$GITHUB_ACTION_PATH/scripts/action.py"
+      run: bash "$GITHUB_ACTION_PATH/scripts/action.sh"
       env:
         ADRKEEP_VERSION: ${{ inputs.version }}
         ADRKEEP_PACKAGE: ${{ inputs.package }}
         ADRKEEP_CHANGED_ONLY: ${{ inputs.changed-only }}
         ADRKEEP_DENY_WARNINGS: ${{ inputs.deny-warnings }}
         ADRKEEP_COMMENT: ${{ inputs.comment }}
-        ADRKEEP_TOKEN: ${{ inputs.token }}
+        ADRKEEP_PR_NUMBER: ${{ github.event.pull_request.number }}
+        ADRKEEP_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        GH_TOKEN: ${{ inputs.token }}
