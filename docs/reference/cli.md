@@ -511,7 +511,7 @@ Options:
       --deny-warnings              Fail with exit code 1 if any non-grandfathered warnings exist
       --format <FORMAT>            Output format (text|json|sarif|github) [default: text]
       --base <BASE>                Git ref to diff accepted ADRs against: in-place edits since its merge-base with HEAD fail ADR013
-      --changed-only               Report only on files changed since --base; findings about the record set as a whole (ADR001, ADR009, ADR012, ADR013, ADR014) always stay
+      --changed-only               Report only on files changed since --base; findings that a change in another file can cause (ADR001, ADR009 to ADR014) always stay
   -h, --help                       Print help
 ```
 

@@ -85,3 +85,34 @@ Feature: Audit only what a branch changed
   Scenario: Changed files need something to compare with
     When I run "adrkeep audit --changed-only"
     Then the command exits with code 2
+    When I run "adrkeep audit --base main --changed-only --fix"
+    Then the command exits with code 2
+
+  @issue-198 @req:templates-and-audit/audit-can-be-limited-to-changed-files
+  Scenario: Deleting a cited record is reported in the unchanged source file
+    Given an accepted ADR "0003" titled "Use Redis"
+    And file "src/cache.py" containing:
+      """
+      # See ADR-0003 for why this is Redis.
+      """
+    When I run "adrkeep index"
+    And I commit all files on branch "feature"
+    And I create and checkout git branch "cleanup"
+    And I run git "rm -q docs/adr/0003-use-redis.md"
+    And I run "adrkeep audit --base feature --changed-only"
+    Then stdout contains "warning [ADR011] src/cache.py:1"
+
+  @issue-198 @req:templates-and-audit/audit-can-be-limited-to-changed-files
+  Scenario Outline: A changed <kind> audits every record
+    Given file "<file>" containing:
+      """
+      # changed
+      """
+    When I run "adrkeep audit --base main --changed-only"
+    Then the command exits with code 1
+    And stdout contains "docs/adr/0002-old-gap.md"
+
+    Examples:
+      | kind     | file                                     |
+      | config   | .adr.toml                                |
+      | template | docs/adr/.templates/default/template.md.j2 |

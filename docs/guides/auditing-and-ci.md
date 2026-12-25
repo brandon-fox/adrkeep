@@ -45,7 +45,7 @@ adrkeep audit --pre-merge --base origin/main --changed-only
 adrkeep audit --pre-merge --deny-warnings
 ```
 
-`--changed-only` still reports duplicate IDs, supersession links, index drift, edited accepted records and template drift (`ADR001`, `ADR009`, `ADR012`, `ADR013`, `ADR014`) wherever they are, because a change in one file can break another. The output says how many findings were left out. In CI, check out with full history (`fetch-depth: 0`) so the base can be found.
+`--changed-only` still reports what a change in another file can cause: duplicate IDs, supersession links, dead `affects` globs, stale citations, index drift, edited accepted records and template drift (`ADR001`, `ADR009` to `ADR014`). A branch that changes the adrkeep config or a template gets the full audit. The output says how many findings were left out. In CI, check out with full history (`fetch-depth: 0`) so the base can be found.
 
 ---
 

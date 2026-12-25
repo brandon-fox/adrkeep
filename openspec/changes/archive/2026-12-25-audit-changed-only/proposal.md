@@ -5,7 +5,7 @@ A team that turns the audit on in CI gets every old finding on its first pull re
 ## What Changes
 
 - `audit --base <rev> --changed-only` leaves out findings about single files that did not change since the base. `--base` alone is unchanged.
-- Findings about the record set (duplicate IDs, supersession links, index, accepted edits, template decision) always stay: a change in one file can break another.
+- Findings that a change in another file can cause (duplicate IDs, supersession links, dead globs, stale citations, index, accepted edits, template decision) always stay, and a changed config or template turns the filter off.
 - The report says how many findings were left out.
 - Changed paths are read relative to the repository root and unquoted, so packages in a monorepo and non-ASCII file names match. `context --diff` gains the same fix.
 
