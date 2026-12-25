@@ -64,7 +64,11 @@ def all_claims():
     claims = []
     for path in (ROOT / "tests" / "features").glob("*.feature"):
         claims += feature_claims(path.read_text(encoding="utf-8"))
-    code = [*(ROOT / "crates").rglob("*.rs"), ROOT / "tests" / "wheel_smoke.py"]
+    code = [
+        *(ROOT / "crates").rglob("*.rs"),
+        ROOT / "tests" / "wheel_smoke.py",
+        ROOT / "tests" / "ci" / "test_action.py",
+    ]
     for path in code:
         claims += code_claims(path.read_text(encoding="utf-8"))
     return claims

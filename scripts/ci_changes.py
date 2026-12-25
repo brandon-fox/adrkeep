@@ -64,7 +64,7 @@ RULES = (
     (("deny.toml",), ("deny",)),
     (("schemas/*", "tests/fixtures/*"), ("code", "linux", "docs", "doctests", "specs", "wheel")),
     # Wheel inputs.
-    (("pyproject.toml", "tests/wheel_smoke.py", ".github/requirements-ci.txt", "LICENSE"), ("wheel",)),
+    (("pyproject.toml", "tests/wheel_smoke.py", "action.yml", "scripts/action.py", ".github/requirements-ci.txt", "LICENSE"), ("wheel",)),
     (("scripts/check_pypi_readme.py", "README.md"), ("docs", "doctests", "wheel")),
     (("scripts/check_changelog_commits.py", "scripts/unreleased_compare.py"), ("docs",)),
     (("tests/features/*", "tests/bdd/*", "tests/*.rs"), ("code", "linux", "docs", "doctests")),
