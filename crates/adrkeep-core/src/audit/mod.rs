@@ -37,6 +37,41 @@ use template_rules::{
     check_adr014, check_adr015, check_template_in_force, live_template, template_history,
 };
 
+/// Rules whose finding can come from a change in some other file: duplicate IDs, supersession
+/// links, dead globs, citations of a missing record, the index, edited accepted records, and the
+/// template decision.
+const CROSS_FILE_RULES: [&str; 7] = [
+    "ADR001", "ADR009", "ADR010", "ADR011", "ADR012", "ADR013", "ADR014",
+];
+
+/// Drops findings about files that did not change since `base` and returns how many. A changed
+/// config or template can break any record, so then nothing is dropped.
+fn keep_changed(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    base: &str,
+    findings: &mut Vec<AuditFinding>,
+) -> Result<usize, LifecycleError> {
+    let changed = crate::git::GitClient::new(repo_root).diff_changed_paths(base)?;
+    let local_templates = Path::new(&cfg.records_dir).join(".templates");
+    let sets_rules = |path: &String| {
+        matches!(path.as_str(), ".adr" | ".adr.toml" | "pyproject.toml")
+            || Path::new(path).starts_with(&local_templates)
+            || cfg
+                .template_pack_dir
+                .as_ref()
+                .is_some_and(|dir| Path::new(path).starts_with(dir))
+    };
+    if changed.iter().any(sets_rules) {
+        return Ok(0);
+    }
+    let before = findings.len();
+    findings.retain(|f| {
+        CROSS_FILE_RULES.contains(&f.rule_id.as_str()) || changed.contains(&f.file_path)
+    });
+    Ok(before - findings.len())
+}
+
 /// Options configuring an [`run_audit`] pass.
 #[derive(Debug, Clone)]
 pub struct AuditOptions {
@@ -50,6 +85,9 @@ pub struct AuditOptions {
     pub today: Option<Date>,
     /// Git ref whose merge-base with `HEAD` is the baseline for `ADR013` accepted-record edits.
     pub base: Option<String>,
+    /// Leave out findings about files that did not change since `base`, except those of
+    /// `CROSS_FILE_RULES`.
+    pub changed_only: bool,
 }
 
 impl Default for AuditOptions {
@@ -60,6 +98,7 @@ impl Default for AuditOptions {
             fix: false,
             today: None,
             base: None,
+            changed_only: false,
         }
     }
 }
@@ -183,6 +222,11 @@ pub fn run_audit(
         scan.scanned_source_files
     };
 
+    let unchanged_count = match opts.base.as_deref() {
+        Some(base) if opts.changed_only => Some(keep_changed(repo_root, cfg, base, &mut findings)?),
+        _ => None,
+    };
+
     findings.sort_by(|a, b| {
         a.file_path
             .cmp(&b.file_path)
@@ -209,6 +253,7 @@ pub fn run_audit(
         error_count,
         warning_count,
         grandfathered_count,
+        unchanged_count,
         fixed_files,
         template_decision: live_template(&docs),
         findings,

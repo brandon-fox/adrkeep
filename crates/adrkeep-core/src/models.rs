@@ -387,6 +387,10 @@ pub struct AuditReport {
     pub error_count: usize,
     pub warning_count: usize,
     pub grandfathered_count: usize,
+    /// Findings left out because their file did not change since the base ref; `None` unless the
+    /// audit was limited to changed files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unchanged_count: Option<usize>,
     pub fixed_files: Vec<String>,
     /// Template named by the live `decides: template` record; `None` when there is none.
     pub template_decision: Option<String>,

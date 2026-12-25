@@ -78,6 +78,7 @@ pub(crate) struct AuditCliFlags<'a> {
     pub(crate) deny_warnings: bool,
     pub(crate) format: &'a str,
     pub(crate) base: Option<&'a str>,
+    pub(crate) changed_only: bool,
 }
 
 fn active_diagnostics(findings: &[adrkeep_core::models::AuditFinding]) -> Vec<Diagnostic> {
@@ -136,6 +137,7 @@ pub(crate) fn run_audit_cmd(
             fix: flags.fix,
             today: None,
             base: flags.base.map(str::to_string),
+            changed_only: flags.changed_only,
         },
     ) {
         Ok(r) => r,

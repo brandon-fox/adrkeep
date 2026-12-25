@@ -123,6 +123,7 @@ erDiagram
         int error_count
         int warning_count
         int grandfathered_count
+        int unchanged_count "optional"
         string[] fixed_files
         string template_decision "optional"
     }

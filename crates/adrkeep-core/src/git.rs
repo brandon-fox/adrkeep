@@ -291,39 +291,42 @@ impl GitClient {
     }
 
     /// Collect repository-relative paths changed since `base_rev` (via three-dot diff against HEAD)
-    /// combined with staged, unstaged, and untracked non-ignored working-tree changes.
+    /// combined with staged, unstaged, and untracked non-ignored working-tree changes. Paths are
+    /// relative to this client's directory; `-z` keeps names with non-ASCII characters unquoted.
     pub fn diff_changed_paths(&self, base_rev: &str) -> Result<Vec<String>, GitError> {
         validate_git_ref(base_rev)?;
         self.run_args(["rev-parse", "--verify", base_rev])?;
 
         let mut paths = std::collections::BTreeSet::new();
         let collect = |raw: &str, out: &mut std::collections::BTreeSet<String>| {
-            for line in raw.lines() {
-                let normalized = line.trim().replace('\\', "/");
-                if !normalized.is_empty() {
-                    out.insert(normalized);
-                }
-            }
+            out.extend(
+                raw.split('\0')
+                    .filter(|path| !path.is_empty())
+                    .map(ToString::to_string),
+            );
         };
 
         if self.rev_exists("HEAD") {
             // Prefer merge-base three-dot diff; fall back to two-point diff when unrelated/shallow.
             let range = format!("{base_rev}...HEAD");
-            let committed = match self.run_args(["diff", "--name-only", &range]) {
+            let committed = match self.run_args(["diff", "--relative", "--name-only", "-z", &range])
+            {
                 Ok(out) => out,
-                Err(_) => self.run_args(["diff", "--name-only", base_rev, "HEAD"])?,
+                Err(_) => {
+                    self.run_args(["diff", "--relative", "--name-only", "-z", base_rev, "HEAD"])?
+                }
             };
             collect(&committed, &mut paths);
 
-            let worktree = self.run_args(["diff", "--name-only", "HEAD"])?;
+            let worktree = self.run_args(["diff", "--relative", "--name-only", "-z", "HEAD"])?;
             collect(&worktree, &mut paths);
         } else {
-            let worktree = self.run_args(["diff", "--name-only", base_rev])?;
+            let worktree = self.run_args(["diff", "--relative", "--name-only", "-z", base_rev])?;
             collect(&worktree, &mut paths);
         }
 
         // Include untracked non-ignored files so newly created source files get scoped ADR context.
-        let untracked = self.run_args(["ls-files", "--others", "--exclude-standard"])?;
+        let untracked = self.run_args(["ls-files", "--others", "--exclude-standard", "-z"])?;
         collect(&untracked, &mut paths);
 
         Ok(paths.into_iter().collect())
@@ -578,6 +581,32 @@ mod tests {
         git.stage_paths(&[adr_file.as_path()]).expect("stage");
         let sha = git.commit("docs(adr): propose XXXX-test").expect("commit");
         assert!(!sha.is_empty());
+    }
+
+    #[test]
+    fn changed_paths_cover_unborn_unrelated_and_non_ascii() {
+        let dir = TempDir::new().expect("tempdir");
+        let git = GitClient::new(dir.path());
+        git.init("main").expect("git init");
+        for (key, value) in [("user.name", "t"), ("user.email", "t@example.invalid")] {
+            git.run_args(["config", key, value]).expect("config");
+        }
+        let write = |name: &str| fs::write(dir.path().join(name), name).expect("write");
+        write("old.md");
+        git.stage_paths(&[Path::new("old.md")]).expect("stage");
+        git.commit("chore: main").expect("commit");
+
+        // An orphan branch has no HEAD yet, and after its first commit no merge-base with main.
+        git.run_args(["checkout", "-q", "--orphan", "other"])
+            .expect("orphan");
+        write("gr\u{f6}\u{df}e.md");
+        write("untracked file.md");
+        git.stage_paths(&[Path::new("gr\u{f6}\u{df}e.md")])
+            .expect("stage");
+        let expected = ["gr\u{f6}\u{df}e.md", "untracked file.md"];
+        assert_eq!(git.diff_changed_paths("main").expect("unborn"), expected);
+        git.commit("chore: other").expect("commit");
+        assert_eq!(git.diff_changed_paths("main").expect("unrelated"), expected);
     }
 
     #[test]

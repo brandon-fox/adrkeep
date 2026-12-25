@@ -44,6 +44,11 @@
       "type": "integer",
       "minimum": 0
     },
+    "unchanged_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Findings left out because their file did not change since the base ref. Present only with --changed-only."
+    },
     "fixed_files": {
       "type": "array",
       "items": { "type": "string" }

@@ -37,9 +37,15 @@ adrkeep audit --compat-pyadr
 # Auto-fix ADR002 filename-slug drift before auditing
 adrkeep audit --fix
 
+# Pull request check: accepted records may not be edited in place (ADR013), and old findings
+# in files the branch did not touch are left out
+adrkeep audit --pre-merge --base origin/main --changed-only
+
 # Fail CI (exit code 1) on non-grandfathered warnings too
 adrkeep audit --pre-merge --deny-warnings
 ```
+
+`--changed-only` still reports what a change in another file can cause: duplicate IDs, supersession links, dead `affects` globs, stale citations, index drift, edited accepted records and template drift (`ADR001`, `ADR009` to `ADR014`). A branch that changes the adrkeep config or a template gets the full audit. The output says how many findings were left out. In CI, check out with full history (`fetch-depth: 0`) so the base can be found.
 
 ---
 
