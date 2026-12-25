@@ -15,7 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SPECS = ROOT / "openspec" / "specs"
 TAG = re.compile(r"@req:([a-z0-9-]+/[a-z0-9-]+)")
 SCENARIO = re.compile(r"^\s*(Scenario|Scenario Outline):")
-TEST_FUNCTION = re.compile(r"^\s*(fn \w+\(|def \w+\()")
+RUST_FUNCTION = re.compile(r"^\s*fn \w+\(")
+# unittest methods, and `main` of tests/wheel_smoke.py, which CI runs as a script.
+PYTHON_TEST = re.compile(r"^\s*def (test_\w+|main)\(")
 # What may stand between a claim and its test function.
 ABOVE_TEST = re.compile(r"^\s*(//|#)")
 
@@ -30,11 +32,14 @@ def requirements(spec_text):
 
 def feature_claims(text):
     """(requirement, runs) for each tagged scenario of one feature file."""
-    claims, tags = [], ""
+    claims, tags, feature_tags = [], "", ""
     for line in text.splitlines():
         if line.strip().startswith("@"):
             tags += f" {line}"
+        elif line.strip().startswith("Feature:"):
+            feature_tags, tags = tags, ""
         elif SCENARIO.match(line):
+            tags += f" {feature_tags}"
             runs = "@pending" not in tags.split()
             claims += [(req, runs) for req in TAG.findall(tags)]
             tags = ""
@@ -45,14 +50,15 @@ def feature_claims(text):
 
 def code_claims(text):
     """(requirement, runs) for each `@req:` comment; it runs only when it sits on a test function."""
-    lines = text.splitlines()
-    claims = []
-    for i, line in enumerate(lines):
-        if not ABOVE_TEST.match(line):
+    claims, above = [], []
+    for line in text.splitlines():
+        if ABOVE_TEST.match(line):
+            above.append(line.strip())
             continue
-        rest = [following for following in lines[i:] if not ABOVE_TEST.match(following)]
-        on_test = bool(rest) and TEST_FUNCTION.match(rest[0]) is not None
-        claims += [(req, on_test) for req in TAG.findall(line)]
+        rust_test = "#[test]" in above and not any(a.startswith("#[ignore") for a in above)
+        runs = bool(PYTHON_TEST.match(line) or (RUST_FUNCTION.match(line) and rust_test))
+        claims += [(req, runs) for req in TAG.findall("\n".join(above))]
+        above = []
     return claims
 
 
@@ -115,6 +121,15 @@ class ClaimParsing(unittest.TestCase):
     def test_a_comment_counts_only_directly_above_a_test_function(self):
         rust = "    // @req:cap/a\n    #[test]\n    fn checks_a() {}\n\n// @req:cap/b\nconst X: u8 = 1;\n"
         self.assertEqual(code_claims(rust), [("cap/a", True), ("cap/b", False)])
+
+    def test_helpers_and_ignored_tests_do_not_run(self):
+        ignored = "#[test]\n// @req:cap/a\n#[ignore = \"slow\"]\nfn checks_a() {}\n"
+        helper = "// @req:cap/b\nfn helper() {}\n\n# @req:cap/c\ndef helper():\n"
+        self.assertEqual(code_claims(ignored + helper), [("cap/a", False), ("cap/b", False), ("cap/c", False)])
+
+    def test_scenarios_inherit_feature_tags(self):
+        text = "@pending @req:cap/a\nFeature: f\n\n  Scenario: x\n    Given y\n\n  @req:cap/b\n  Scenario: z\n"
+        self.assertEqual(feature_claims(text), [("cap/a", False), ("cap/b", False), ("cap/a", False)])
 
 
 if __name__ == "__main__":

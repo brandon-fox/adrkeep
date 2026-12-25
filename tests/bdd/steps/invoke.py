@@ -1,9 +1,7 @@
 """When steps: run adrkeep the ways users do (entrypoint, persona link, plain command line)."""
 
 from pytest_bdd import parsers, when
-from support import TYPES, split_args
-
-PERSONAS = ("adrkeep", "pyadr", "git-adr")
+from support import PERSONAS, TYPES, split_args
 
 
 def P(text: str):

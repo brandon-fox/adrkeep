@@ -22,6 +22,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EXE_SUFFIX = ".exe" if sys.platform == "win32" else ""
 GIT = shutil.which("git") or "git"
 
+# The names the one binary answers to.
+PERSONAS = ("adrkeep", "pyadr", "git-adr")
+
 
 def adrkeep_bin() -> Path:
     """The binary under test: $ADRKEEP_BIN, else <cargo target>/debug/adrkeep."""
