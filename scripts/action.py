@@ -50,7 +50,7 @@ def audit_args(env, base):
 
 
 def base_exists(base):
-    found = subprocess.run(["git", "rev-parse", "--verify", "--quiet", base], capture_output=True)
+    found = subprocess.run(["git", "rev-parse", "--verify", "--quiet", base], capture_output=True, check=False)
     return found.returncode == 0
 
 
@@ -147,7 +147,7 @@ def main(env=os.environ):
     with tempfile.TemporaryDirectory(dir=env.get("RUNNER_TEMP")) as folder:
         adrkeep = install(requirement(env), folder)
         sys.stdout.flush()
-        result = subprocess.run([adrkeep, *audit_args(env, base)]).returncode
+        result = subprocess.run([adrkeep, *audit_args(env, base)], check=False).returncode
         if result == 0:
             print("adrkeep: the audit passed.")
         if base and flag(env, "ADRKEEP_COMMENT"):
