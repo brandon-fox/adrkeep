@@ -80,14 +80,34 @@ SARIF output also exists in the binary but is deferred past v0.1 ([ADR-0008](../
 | Structured JSON | `--format json` | `CliEnvelope<AuditReport>` matching [`audit-report.schema.json`](https://github.com/brandon-fox/adrkeep/blob/main/schemas/audit-report.schema.json) |
 | GitHub Annotations | `--format github` | Emits `::error` / `::warning` workflow annotations inline on pull requests |
 
-### GitHub Actions Example
+### GitHub Action
 
 ```yaml
-- name: Install adrkeep
-  run: pip install adrkeep
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write # only for `comment: true`
+jobs:
+  adr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the audit compares with the base branch
+      - uses: brandon-fox/adrkeep@v0.1.2 # x-release-please-version
+        with:
+          comment: true
+```
 
-- name: Audit ADRs (pre-merge gate with inline annotations)
-  run: adrkeep audit --pre-merge --format github
+On a pull request it runs `adrkeep audit --pre-merge --base origin/<base> --changed-only --format github`, so findings show up on the changed lines. On any other event it audits everything. Inputs: `changed-only` (default `true`), `deny-warnings`, `version`, `package` (a pip requirement or wheel to install instead) and `comment`.
+
+`comment: true` (experimental) keeps one comment on the pull request that lists the decisions covering the changed files, and the superseded ones not to follow. Pull requests from forks get a read-only token, so they get the audit but no comment.
+
+Without the action, the same check is two lines:
+
+```yaml
+- run: pip install adrkeep
+- run: adrkeep audit --pre-merge --format github
 ```
 
 ### `pre-commit` Hooks

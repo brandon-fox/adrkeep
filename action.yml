@@ -1,0 +1,42 @@
+name: adrkeep audit
+description: Audit architecture decision records on pull requests, with inline annotations and an optional comment listing the decisions that cover the change.
+author: brandon-fox
+branding:
+  icon: book-open
+  color: blue
+
+inputs:
+  version:
+    description: adrkeep version to install from PyPI. The default matches this release of the action.
+    default: "0.1.2" # x-release-please-version
+  package:
+    description: Any pip requirement or wheel path to install instead of `version`.
+    default: ""
+  changed-only:
+    description: On pull requests, report only on files the branch changed.
+    default: "true"
+  deny-warnings:
+    description: Fail on warnings too.
+    default: "false"
+  comment:
+    description: Keep one pull request comment listing the decisions that cover the changed files (experimental). Needs `pull-requests write` and the `gh` command, which GitHub-hosted runners have.
+    default: "false"
+  token:
+    description: Token used for the comment.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Audit ADRs
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scripts/action.sh"
+      env:
+        ADRKEEP_VERSION: ${{ inputs.version }}
+        ADRKEEP_PACKAGE: ${{ inputs.package }}
+        ADRKEEP_CHANGED_ONLY: ${{ inputs.changed-only }}
+        ADRKEEP_DENY_WARNINGS: ${{ inputs.deny-warnings }}
+        ADRKEEP_COMMENT: ${{ inputs.comment }}
+        ADRKEEP_PR_NUMBER: ${{ github.event.pull_request.number }}
+        ADRKEEP_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        GH_TOKEN: ${{ inputs.token }}

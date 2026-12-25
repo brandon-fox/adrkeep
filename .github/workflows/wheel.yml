@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the action compares with the base branch
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt
@@ -44,3 +45,7 @@ jobs:
           maturin build --release --out dist
       - name: Verify zero-dependency py3-none wheel
         run: python tests/wheel_smoke.py ./dist/adrkeep-*.whl
+      # What the published action runs, with the wheel just built. It is not `uses: $/`, because
+      # Codacy reads that as an unpinned third-party action and zizmor rejects `uses: ./`.
+      - name: Run the GitHub Action script
+        run: ADRKEEP_PACKAGE=$(ls dist/adrkeep-*.whl) bash scripts/action.sh
