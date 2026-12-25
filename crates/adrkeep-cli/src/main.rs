@@ -289,6 +289,10 @@ enum Commands {
         /// Git ref to diff accepted ADRs against: in-place edits since its merge-base with HEAD fail ADR013
         #[arg(long)]
         base: Option<String>,
+        /// Report only on files changed since --base; findings about the record set as a whole
+        /// (ADR001, ADR009, ADR012, ADR013, ADR014) always stay
+        #[arg(long, requires = "base")]
+        changed_only: bool,
     },
 
     /// Legacy git-adr pre-merge ADR gate (blocks proposed / XXXX- drafts with ADR006)
@@ -909,6 +913,7 @@ fn main() -> ExitCode {
             deny_warnings,
             format,
             base,
+            changed_only,
         } => run_audit_cmd(
             ctx,
             "audit",
@@ -920,6 +925,7 @@ fn main() -> ExitCode {
                 deny_warnings,
                 format: &format,
                 base: base.as_deref(),
+                changed_only,
             },
         ),
         Commands::PreMergeChecks => run_audit_cmd(
@@ -933,6 +939,7 @@ fn main() -> ExitCode {
                 deny_warnings: false,
                 format: "text",
                 base: None,
+                changed_only: false,
             },
         ),
         Commands::Context {

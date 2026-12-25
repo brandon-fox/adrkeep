@@ -37,6 +37,10 @@ use template_rules::{
     check_adr014, check_adr015, check_template_in_force, live_template, template_history,
 };
 
+/// Rules about how records relate: duplicate IDs, supersession links, the index, edits to accepted
+/// records, and the template decision. The file they report need not be the file that changed.
+const SET_WIDE_RULES: [&str; 5] = ["ADR001", "ADR009", "ADR012", "ADR013", "ADR014"];
+
 /// Options configuring an [`run_audit`] pass.
 #[derive(Debug, Clone)]
 pub struct AuditOptions {
@@ -50,6 +54,9 @@ pub struct AuditOptions {
     pub today: Option<Date>,
     /// Git ref whose merge-base with `HEAD` is the baseline for `ADR013` accepted-record edits.
     pub base: Option<String>,
+    /// Leave out findings about single files that did not change since `base`. Findings about the
+    /// record set as a whole always stay, because a change elsewhere can cause them.
+    pub changed_only: bool,
 }
 
 impl Default for AuditOptions {
@@ -60,6 +67,7 @@ impl Default for AuditOptions {
             fix: false,
             today: None,
             base: None,
+            changed_only: false,
         }
     }
 }
@@ -183,6 +191,18 @@ pub fn run_audit(
         scan.scanned_source_files
     };
 
+    let unchanged_count = match opts.base.as_deref() {
+        Some(base) if opts.changed_only => {
+            let changed = crate::git::GitClient::new(repo_root).diff_changed_paths(base)?;
+            let before = findings.len();
+            findings.retain(|f| {
+                SET_WIDE_RULES.contains(&f.rule_id.as_str()) || changed.contains(&f.file_path)
+            });
+            Some(before - findings.len())
+        }
+        _ => None,
+    };
+
     findings.sort_by(|a, b| {
         a.file_path
             .cmp(&b.file_path)
@@ -209,6 +229,7 @@ pub fn run_audit(
         error_count,
         warning_count,
         grandfathered_count,
+        unchanged_count,
         fixed_files,
         template_decision: live_template(&docs),
         findings,

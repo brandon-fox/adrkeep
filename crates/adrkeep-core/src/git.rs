@@ -291,39 +291,42 @@ impl GitClient {
     }
 
     /// Collect repository-relative paths changed since `base_rev` (via three-dot diff against HEAD)
-    /// combined with staged, unstaged, and untracked non-ignored working-tree changes.
+    /// combined with staged, unstaged, and untracked non-ignored working-tree changes. Paths are
+    /// relative to this client's directory; `-z` keeps names with non-ASCII characters unquoted.
     pub fn diff_changed_paths(&self, base_rev: &str) -> Result<Vec<String>, GitError> {
         validate_git_ref(base_rev)?;
         self.run_args(["rev-parse", "--verify", base_rev])?;
 
         let mut paths = std::collections::BTreeSet::new();
         let collect = |raw: &str, out: &mut std::collections::BTreeSet<String>| {
-            for line in raw.lines() {
-                let normalized = line.trim().replace('\\', "/");
-                if !normalized.is_empty() {
-                    out.insert(normalized);
-                }
-            }
+            out.extend(
+                raw.split('\0')
+                    .filter(|path| !path.is_empty())
+                    .map(ToString::to_string),
+            );
         };
 
         if self.rev_exists("HEAD") {
             // Prefer merge-base three-dot diff; fall back to two-point diff when unrelated/shallow.
             let range = format!("{base_rev}...HEAD");
-            let committed = match self.run_args(["diff", "--name-only", &range]) {
+            let committed = match self.run_args(["diff", "--relative", "--name-only", "-z", &range])
+            {
                 Ok(out) => out,
-                Err(_) => self.run_args(["diff", "--name-only", base_rev, "HEAD"])?,
+                Err(_) => {
+                    self.run_args(["diff", "--relative", "--name-only", "-z", base_rev, "HEAD"])?
+                }
             };
             collect(&committed, &mut paths);
 
-            let worktree = self.run_args(["diff", "--name-only", "HEAD"])?;
+            let worktree = self.run_args(["diff", "--relative", "--name-only", "-z", "HEAD"])?;
             collect(&worktree, &mut paths);
         } else {
-            let worktree = self.run_args(["diff", "--name-only", base_rev])?;
+            let worktree = self.run_args(["diff", "--relative", "--name-only", "-z", base_rev])?;
             collect(&worktree, &mut paths);
         }
 
         // Include untracked non-ignored files so newly created source files get scoped ADR context.
-        let untracked = self.run_args(["ls-files", "--others", "--exclude-standard"])?;
+        let untracked = self.run_args(["ls-files", "--others", "--exclude-standard", "-z"])?;
         collect(&untracked, &mut paths);
 
         Ok(paths.into_iter().collect())
