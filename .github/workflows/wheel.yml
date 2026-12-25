@@ -45,10 +45,7 @@ jobs:
           maturin build --release --out dist
       - name: Verify zero-dependency py3-none wheel
         run: python tests/wheel_smoke.py ./dist/adrkeep-*.whl
-      # The published action, run from this checkout with the wheel just built.
-      - name: Find the wheel
-        id: wheel
-        run: echo "path=$(ls dist/adrkeep-*.whl)" >> "$GITHUB_OUTPUT"
-      - uses: $/
-        with:
-          package: ${{ steps.wheel.outputs.path }}
+      # What the published action runs, with the wheel just built. It is not `uses: $/`, because
+      # Codacy reads that as an unpinned third-party action and zizmor rejects `uses: ./`.
+      - name: Run the GitHub Action script
+        run: ADRKEEP_PACKAGE=$(ls dist/adrkeep-*.whl) bash scripts/action.sh

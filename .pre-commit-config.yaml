@@ -5,7 +5,8 @@
 #
 # Local use: `pre-commit install` (installs the pre-commit and pre-push hooks).
 # Fast checks run on commit, the Rust build checks on push, so Sonar-class
-# findings (shell, workflow, Python) are caught before CI instead of by it.
+# and Codacy-class findings (shell, workflow, Python, script coverage) are caught before CI.
+# Only SonarCloud's cross-function taint rules and Rust new-code coverage need the server.
 # actionlint is not used: it rejects the `uses: $/...` self-repository syntax
 # that zizmor requires; zizmor covers workflow security and shellcheck the scripts.
 default_install_hook_types: [pre-commit, pre-push]
@@ -52,6 +53,12 @@ repos:
     rev: v0.17.7
     hooks:
       - id: ruff-check
+      # Codacy runs Bandit and Semgrep on Python and accepts no finding; these are the same rules.
+      # Processes are started in shell scripts, or through the two test runners excluded here.
+      - id: ruff-check
+        name: ruff check (security rules Codacy enforces)
+        args: [--preview, --select=S, --ignore=S101]
+        exclude: ^tests/(bdd/support|wheel_smoke)\.py$
 
   - repo: local
     hooks:
@@ -62,6 +69,15 @@ repos:
         language: system
         files: ^docs/adr/|^\.adr\.toml$
         pass_filenames: false
+      # SonarCloud fails a pull request whose new lines are under 80% covered.
+      - id: script-coverage
+        name: tests/ci pass and cover 80% of changed script lines
+        entry: scripts/new_code_coverage.sh
+        language: python
+        additional_dependencies: [coverage==7.18.0, diff-cover==12.0.0, pyyaml==6.0.3]
+        files: ^(scripts|tests/ci)/
+        pass_filenames: false
+        stages: [pre-push]
       - id: cargo-fmt
         name: cargo fmt --check
         entry: cargo fmt --all -- --check
