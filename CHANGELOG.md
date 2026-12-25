@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/brandon-fox/adrkeep/compare/v0.1.2...v0.1.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* repair contributor setup and stop quoting audit rule ranges ([#211](https://github.com/brandon-fox/adrkeep/issues/211)) ([33c57cc](https://github.com/brandon-fox/adrkeep/commit/33c57cc3121ef66acb3268423f36bbbdbbddc110))
+
 ## [0.1.2](https://github.com/brandon-fox/adrkeep/compare/v0.1.1...v0.1.2) (2026-12-15)
 
 

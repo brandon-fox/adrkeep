@@ -108,7 +108,7 @@ adrkeep reads an existing pyadr repository as it is: the `.adr` INI config (`[ad
          name: Check ADR repository
          entry: pyadr check-adr-repo
          language: python
-         additional_dependencies: ["adrkeep==0.1.2"] # x-release-please-version
+         additional_dependencies: ["adrkeep==0.1.3"] # x-release-please-version
          pass_filenames: false
          always_run: true
    ```
