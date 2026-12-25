@@ -334,7 +334,7 @@ pub(crate) fn run_init(
                 }
                 rep.git_branch = Some(ctx.cfg.base_branch.clone());
             }
-            if let Err(err) = commit_new_repository(&git, &chosen_cfg, rep) {
+            if let Err(err) = commit_new_repository(&git, &chosen_cfg, rep, legacy.force) {
                 return emit_lifecycle_result("init", ctx.json_mode, Err(err));
             }
         }

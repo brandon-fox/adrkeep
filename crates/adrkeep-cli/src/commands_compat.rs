@@ -60,6 +60,19 @@ pub(crate) fn prepare_legacy_init(
             "Run it as `git-adr init --adr-only-repo`.",
         );
     }
+    if ctx.persona == InvocationPersona::GitAdr {
+        // Checked before anything is erased or written, so a refusal leaves nothing half done.
+        let git = GitClient::new(ctx.repo_root);
+        let will_commit =
+            legacy.force || !has_first_record(&ctx.repo_root.join(&ctx.cfg.records_dir));
+        if will_commit && git.has_commits() && git.rev_exists(&format!("refs/heads/{INIT_BRANCH}"))
+        {
+            return refuse(
+                "branch `adr-init-repo` already exists, and `git-adr init` commits to a new one",
+                "Delete or rename the branch, then run the command again.",
+            );
+        }
+    }
     if !legacy.force {
         return Ok(());
     }
@@ -81,7 +94,21 @@ pub(crate) fn prepare_legacy_init(
             "Set records_dir to a directory that holds only ADRs.",
         );
     }
+    if target != root.join(&ctx.cfg.records_dir) {
+        return refuse(
+            "refusing to erase records_dir: it is reached through a symbolic link",
+            "Set records_dir to the real directory.",
+        );
+    }
     fs::remove_dir_all(&target).map_err(io_error)
+}
+
+fn has_first_record(records_dir: &Path) -> bool {
+    fs::read_dir(records_dir).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|entry| entry.file_name().to_string_lossy().starts_with("0000-"))
+    })
 }
 
 /// Commits what `git-adr init` wrote: on the current branch of an empty repository, else on a new
@@ -90,6 +117,7 @@ pub(crate) fn commit_new_repository(
     git: &GitClient,
     cfg: &ResolvedConfig,
     report: &mut LifecycleReport,
+    erased: bool,
 ) -> Result<(), LifecycleError> {
     if report.primary_record.is_none() {
         return Ok(());
@@ -101,6 +129,10 @@ pub(crate) fn commit_new_repository(
     let mut paths: Vec<&Path> = report.affected_files.iter().map(Path::new).collect();
     if cfg.adr_only_repo {
         paths.push(Path::new(".adr"));
+    }
+    if erased {
+        // The whole directory, so records that `--force` erased are committed as deletions.
+        paths.push(Path::new(&cfg.records_dir));
     }
     git.stage_paths(&paths)?;
     let message = format!("{} initialise adr repository", commit_prefix(cfg));
