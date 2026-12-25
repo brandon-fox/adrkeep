@@ -4,6 +4,7 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
   As an architect, coding agent, and platform engineer
   I want adrkeep, pyadr, and git-adr commands to automate numbering, indexing, git workflows, and Format v1 migration
 
+  @req:lifecycle-graph/lifecycle-json-contract @req:lifecycle-graph/collision-free-drafting-and-proposal-metadata @req:lifecycle-graph/index-generation-filename-sync-and-dry-run-v1-migration
   Scenario: End-to-end Format v2 init, propose, accept, deprecate, and index workflow
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "init --format v2 --json"
@@ -24,6 +25,7 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
     Then the command exits with code 0
     And "docs/adr/index.md" lists "0002" under "Deprecated Records"
 
+  @req:packaging-and-compat/drop-in-pyadr-and-git-adr-workflow-shims
   Scenario: git-adr new creates feature branch and git-adr accept commits promotion
     Given an initialized git repository with branch "main"
     And file "docs/adr/0000-record-architecture-decisions.md" containing:
@@ -48,6 +50,7 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
     And file "docs/adr/0001-use-chacha20.md" exists
     And git latest commit subject contains "docs(adr): [accepted] 0001-use-chacha20"
 
+  @req:lifecycle-graph/index-generation-filename-sync-and-dry-run-v1-migration @req:dual-parser/idempotent-unicode-slugification
   Scenario: pyadr helper title-slug and adrkeep migrate convert legacy MADR 2.1.2 records
     Given an isolated repository directory with file "docs/adr/0001-cafe-api.md" containing:
       """
@@ -68,6 +71,7 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
     Then the command exits with code 0
     And ADR "0001" has status "accepted" and format_version "v2_frontmatter"
 
+  @req:templates-and-audit/grandfathering-watermarks-and-multi-format-reporters
   Scenario: Audit validates explicit --format values honestly without silent fallback
     Given an initialized v2 repository
     When I invoke the "adrkeep" entrypoint with args "audit --format sarif"
@@ -78,12 +82,14 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
     And JSON path "ok" equals boolean false
     And JSON path "diagnostics.0.code" equals string "INVALID_FORMAT"
 
+  @req:packaging-and-compat/drop-in-pyadr-and-git-adr-workflow-shims
   Scenario: pyadr helper title-lowercase preserves Unicode case folding
     Given an isolated repository directory
     When I invoke the binary as "pyadr" with args "helper title-lowercase 'Café API'"
     Then the command exits with code 0
     And stdout equals line "café api"
 
+  @req:lifecycle-graph/collision-free-drafting-and-proposal-metadata
   Scenario: Explicit git workflow flag outside git repository fails without writing files
     Given an isolated repository directory
     When I invoke the "adrkeep" entrypoint with args "propose 'No Git Repo' --branch --json"
@@ -92,6 +98,7 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
     And JSON path "diagnostics.0.code" equals string "GIT_ERROR"
     And file "docs/adr/XXXX-no-git-repo.md" does not exist
 
+  @req:lifecycle-graph/collision-free-drafting-and-proposal-metadata
   Scenario: git-adr new checks out branch before writing files and stays clean on failure
     Given an initialized git repository with branch "main"
     And file "docs/adr/0000-record-architecture-decisions.md" containing:

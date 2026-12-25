@@ -3,7 +3,7 @@ Feature: Audit catches ADR lifecycle bypasses
   As a reviewer
   I want audit to flag records edited around propose, supersede and index
 
-  @issue-119
+  @issue-119 @req:templates-and-audit/superseded-records-name-their-successor
   Scenario: A superseded record must name its successor
     Given an initialized v2 repository
     And file "docs/adr/0002-old-way.md" containing:
@@ -30,7 +30,7 @@ Feature: Audit catches ADR lifecycle bypasses
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR009"
 
-  @issue-119
+  @issue-119 @req:templates-and-audit/superseded-records-name-their-successor
   Scenario: A legit supersede stays clean
     Given an initialized v2 repository
     And an accepted ADR "0002" titled "Use synchronous payment retries"
@@ -40,7 +40,7 @@ Feature: Audit catches ADR lifecycle bypasses
     When I invoke the "adrkeep" entrypoint with args "audit --pre-merge --deny-warnings --format json"
     Then the command exits with code 0
 
-  @issue-119
+  @issue-119 @req:templates-and-audit/index-drift-is-audited
   Scenario: An ADR added without re-running index is index drift
     Given an initialized v2 repository
     And an accepted ADR "0002" titled "Use synchronous payment retries"
@@ -54,14 +54,14 @@ Feature: Audit catches ADR lifecycle bypasses
     And I invoke the "adrkeep" entrypoint with args "audit --pre-merge --deny-warnings --format json"
     Then the command exits with code 0
 
-  @issue-119
+  @issue-119 @req:templates-and-audit/index-drift-is-audited
   Scenario: A repository without index.md has no index drift
     Given an isolated repository directory
     And an accepted ADR "0002" titled "Use synchronous payment retries"
     When I invoke the "adrkeep" entrypoint with args "audit --pre-merge --deny-warnings --format json"
     Then the command exits with code 0
 
-  @issue-119
+  @issue-119 @req:templates-and-audit/index-drift-is-audited
   Scenario: An unreadable index.md is reported, not skipped
     Given an initialized v2 repository
     And file "docs/adr/index.md" holds invalid UTF-8
@@ -69,7 +69,7 @@ Feature: Audit catches ADR lifecycle bypasses
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR012"
 
-  @issue-119
+  @issue-119 @req:templates-and-audit/accepted-records-are-immutable-against-a-base-ref
   Scenario: Editing an accepted ADR's decision in place fails against the base branch
     Given an initialized v2 repository
     And an empty git repository
@@ -104,7 +104,7 @@ Feature: Audit catches ADR lifecycle bypasses
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR013"
 
-  @issue-119
+  @issue-119 @req:templates-and-audit/accepted-records-are-immutable-against-a-base-ref
   Scenario: Deleting an accepted ADR fails against the base branch
     Given an initialized v2 repository
     And an empty git repository
@@ -118,7 +118,7 @@ Feature: Audit catches ADR lifecycle bypasses
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR013"
 
-  @issue-119
+  @issue-119 @req:templates-and-audit/accepted-records-are-immutable-against-a-base-ref
   Scenario: An accepted ADR with a non-ASCII filename is still checked against the base
     Given an initialized v2 repository
     And an empty git repository
@@ -153,7 +153,7 @@ Feature: Audit catches ADR lifecycle bypasses
     When I invoke the "adrkeep" entrypoint with args "audit --base main --format json"
     Then stderr or stdout reports rule "ADR013"
 
-  @issue-119
+  @issue-119 @req:templates-and-audit/accepted-records-are-immutable-against-a-base-ref
   Scenario: A lifecycle supersede passes the base-branch check
     Given an initialized v2 repository
     And an empty git repository
@@ -167,7 +167,7 @@ Feature: Audit catches ADR lifecycle bypasses
     When I invoke the "adrkeep" entrypoint with args "audit --pre-merge --deny-warnings --base main --format json"
     Then the command exits with code 0
 
-  @issue-119
+  @issue-119 @req:templates-and-audit/accepted-records-are-immutable-against-a-base-ref
   Scenario: An unknown base is a configuration error
     Given an initialized v2 repository
     And an empty git repository

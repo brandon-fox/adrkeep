@@ -4,6 +4,7 @@ Feature: Archetype schema enforcement, waiver expiry, and legacy grandfathering
   As a security and platform lead
   I want new archetypes strictly validated while historical ADRs are grandfathered
 
+  @req:templates-and-audit/schema-placeholder-ttl-and-pre-merge-rules
   Scenario: Security waiver fails ADR004 when TTL exceeds 180 days and ADR008 when expired
     Given an initialized v2 repository
     And a security-waiver ADR "0050" dated "2025-01-01" with "review_after: 2025-09-01" and no "Security Risk & Mitigations" heading
@@ -12,6 +13,7 @@ Feature: Archetype schema enforcement, waiver expiry, and legacy grandfathering
     And the output validates against SARIF v2.1.0
     And findings include rule "ADR004" with exact line_start and rule "ADR008"
 
+  @req:templates-and-audit/grandfathering-watermarks-and-multi-format-reporters
   Scenario: Grandfathering suppresses ADR004/ADR005 on historical records below watermark
     Given an initialized repository with "enforce_strict_after_id = 45" in ".adr.toml"
     And a legacy MADR 2.1.2 ADR "0010" lacking YAML frontmatter and modern headings

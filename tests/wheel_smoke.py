@@ -14,6 +14,7 @@ import zipfile
 from pathlib import Path
 
 
+# @req:packaging-and-compat/zero-dependency-maturin-python-wheels
 def main() -> int:
     if len(sys.argv) != 2:
         print("usage: wheel_smoke.py <path-to-wheel.whl>", file=sys.stderr)

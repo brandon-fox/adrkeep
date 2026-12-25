@@ -4,6 +4,7 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
   I want token-budgeted diff/path context, full offline MCP resources/prompts, and idempotent agent bootstrapping
   So that architectural constraints are surfaced safely without stale guidance or network calls
 
+  @req:agent-context-mcp/scoped-context-resolution-and-invariant-i6-guardrails
   Scenario: Scoped adrkeep context with --diff main respects token budget and Invariant I6
     Given an empty git repository
     And a file ".adr.toml" with contents:
@@ -29,6 +30,7 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
     And active_decisions contains "0001" and omits "0002"
     And do_not_follow contains "0002" with status "rejected"
 
+  @req:agent-context-mcp/idempotent-agent-and-mcp-workspace-bootstrap
   Scenario: adrkeep init --agents bootstraps the ADR skill pack, AGENTS.md, and .mcp.json idempotently
     Given an empty git repository
     And a file ".mcp.json" with contents:
@@ -56,6 +58,7 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
     And the file "AGENTS.md" contains managed adrkeep section exactly once
     And the JSON file ".mcp.json" has server "existing-tool" and server "adrkeep"
 
+  @req:agent-context-mcp/idempotent-agent-and-mcp-workspace-bootstrap
   Scenario: adrkeep init --agents wires Gemini CLI and points Claude Code at the skills
     Given an empty git repository
     And a file ".gemini/settings.json" with contents:
@@ -79,6 +82,7 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
     Then the command succeeds with exit code 0
     And the JSON file ".gemini/settings.json" has server "existing-tool" and server "adrkeep"
 
+  @req:agent-context-mcp/idempotent-agent-and-mcp-workspace-bootstrap
   Scenario: adrkeep init --agents imports AGENTS.md into an existing CLAUDE.md
     Given an empty git repository
     And a file "CLAUDE.md" with contents:
@@ -90,6 +94,7 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
     And the file "CLAUDE.md" contains "# Team rules"
     And the file "CLAUDE.md" contains "@AGENTS.md"
 
+  @req:agent-context-mcp/built-in-offline-stdio-mcp-server
   Scenario: adrkeep mcp exposes live resources, prompts, and adr_search with zero network
     Given an empty git repository
     And an accepted ADR "0001" titled "Zero Dependency Python Wrapper" affecting "python/**"

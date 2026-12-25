@@ -41,6 +41,17 @@ fn escape_github_property(raw: &str) -> String {
 
 /// Formats active (non-grandfathered) findings into concise terminal-friendly lines.
 pub fn render_audit_text(report: &AuditReport) -> String {
+    let mut out = render_findings_text(report);
+    if let Some(count) = report.unchanged_count.filter(|count| *count > 0) {
+        let _ = write!(
+            &mut out,
+            "\n{count} finding(s) in files unchanged since the base ref are not shown."
+        );
+    }
+    out
+}
+
+fn render_findings_text(report: &AuditReport) -> String {
     let active: Vec<&AuditFinding> = report
         .findings
         .iter()
@@ -182,6 +193,7 @@ mod tests {
             error_count: 1,
             warning_count: 0,
             grandfathered_count: 0,
+            unchanged_count: None,
             fixed_files: Vec::new(),
             template_decision: None,
         }

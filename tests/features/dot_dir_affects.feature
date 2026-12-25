@@ -3,7 +3,7 @@ Feature: affects globs may point into dot-directories
   As an architect
   I want ADR010 to see tracked files under directories such as .github
 
-  @issue-95
+  @issue-95 @req:templates-and-audit/affects-globs-see-dot-directories
   Scenario: An affects glob under .github is live
     Given an initialized v2 repository
     And file "docs/adr/0002-pin-ci-actions.md" containing:

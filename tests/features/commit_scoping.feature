@@ -3,7 +3,7 @@ Feature: commit stays scoped to ADR files
   As a developer
   I want adrkeep commit to stage and commit only the ADR paths I name
 
-  @issue-77
+  @issue-77 @req:packaging-and-compat/commit-is-scoped-to-literal-adr-paths
   Scenario: commit refuses pathspec magic and leaves other staged files alone
     Given an initialized git repository with branch "main"
     When I invoke the "adrkeep" entrypoint with args "init --format v2 --json"
@@ -26,7 +26,7 @@ Feature: commit stays scoped to ADR files
     And git latest commit does not include "notes.txt"
     And git still has "notes.txt" staged
 
-  @issue-77
+  @issue-77 @req:packaging-and-compat/commit-is-scoped-to-literal-adr-paths
   Scenario: accept --commit commits both sides of the draft rename
     Given an initialized git repository with branch "main"
     When I invoke the "adrkeep" entrypoint with args "init --format v2 --json"
@@ -36,7 +36,7 @@ Feature: commit stays scoped to ADR files
     Then the command exits with code 0
     And git has nothing staged
 
-  @issue-77
+  @issue-77 @req:packaging-and-compat/commit-is-scoped-to-literal-adr-paths
   Scenario: commit accepts a ./ path inside records_dir and refuses one outside it
     Given an initialized git repository with branch "main"
     When I invoke the "adrkeep" entrypoint with args "init --format v2 --json"
@@ -49,7 +49,7 @@ Feature: commit stays scoped to ADR files
     Then the command exits with code 0
     And git has nothing staged
 
-  @issue-77
+  @issue-77 @req:packaging-and-compat/commit-is-scoped-to-literal-adr-paths
   Scenario: --commit with --no-stage is refused instead of staging anyway
     Given an initialized git repository with branch "main"
     When I invoke the "adrkeep" entrypoint with args "init --format v2 --json"

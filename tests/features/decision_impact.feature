@@ -62,3 +62,18 @@ Feature: Decision impact
     Then the command exits with code 0
     And stdout contains "Governed now by 0003 (accepted): Shared pool"
     And stdout contains "affects src/db/** -> 2 file(s)"
+
+  @issue-99 @req:lifecycle-graph/impact-never-hides-what-it-did-not-scan
+  Scenario: The audit toggle does not hide citations
+    Given file ".adr.toml" containing:
+      """
+      records_dir = "docs/adr"
+
+      [audit]
+      scan_code_refs = false
+      """
+    When I run "adrkeep config get scan_code_refs"
+    Then stdout equals line "false"
+    When I run "adrkeep inspect 0003 --impact --json"
+    Then the command exits with code 0
+    And JSON path "data.citations.0.path" equals string "src/db/pool.rs"

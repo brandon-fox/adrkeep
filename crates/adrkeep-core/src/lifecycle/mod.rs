@@ -2187,6 +2187,7 @@ mod tests {
     }
 
     // Issue #76: parallel accepts must never hand out the same number.
+    // @req:dual-parser/id-allocation-is-serialized
     #[test]
     fn concurrent_accepts_assign_unique_ids() {
         let dir = TempDir::new().expect("tempdir");
@@ -2260,6 +2261,7 @@ mod tests {
 
     // Issue #85: a records_dir swapped for an outside symlink after config load is refused
     // at write time.
+    // @req:dual-parser/write-time-containment-re-check
     #[cfg(unix)]
     #[test]
     fn writes_recheck_containment_after_a_symlink_swap() {

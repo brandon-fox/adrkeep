@@ -6,7 +6,7 @@ Feature: Slugs and discovery fit real ADR logs
   Background:
     Given an initialized v2 repository
 
-  @issue-148
+  @issue-148 @req:templates-and-audit/slug-drift-ignores-numbered-h1-prefixes
   Scenario: Numbered H1 prefixes are not slug drift
     Given file "docs/adr/0002-use-x.md" containing:
       """
@@ -51,7 +51,7 @@ Feature: Slugs and discovery fit real ADR logs
     And file "docs/adr/0002-use-x.md" exists
     And file "docs/adr/0003-use-y.md" exists
 
-  @issue-149
+  @issue-149 @req:dual-parser/non-latin-titles-transliterate @req:dual-parser/idempotent-unicode-slugification
   Scenario Outline: Non-Latin titles get the same transliterated slug as pyadr
     When I invoke the "adrkeep" entrypoint with args "propose '<title>' --json"
     Then the command exits with code 0
@@ -62,7 +62,7 @@ Feature: Slugs and discovery fit real ADR logs
       | 数据库选择 | shu-ju-ku-xuan-ze |
       | Привет мир | privet-mir        |
 
-  @issue-145
+  @issue-145 @req:dual-parser/helper-files-are-not-records
   Scenario: Helper files next to records are ignored
     Given file "docs/adr/adr-template.md" containing:
       """

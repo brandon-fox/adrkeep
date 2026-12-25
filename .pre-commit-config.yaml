@@ -12,7 +12,7 @@ default_install_hook_types: [pre-commit, pre-push]
 
 ci:
   # Local hooks need the Rust toolchain, which pre-commit.ci does not have.
-  skip: [cargo-fmt, cargo-clippy]
+  skip: [adrkeep-audit, cargo-fmt, cargo-clippy]
   autofix_commit_msg: "style: pre-commit.ci autofix"
   autoupdate_commit_msg: "ci: pre-commit autoupdate"
   autoupdate_schedule: monthly
@@ -55,6 +55,13 @@ repos:
 
   - repo: local
     hooks:
+      # Plain audit: drafts are fine locally, and CI runs `--pre-merge` (ADR006).
+      - id: adrkeep-audit
+        name: adrkeep audit (this repo's own ADRs)
+        entry: cargo run -q -p adrkeep-cli --bin adrkeep -- audit
+        language: system
+        files: ^docs/adr/|^\.adr\.toml$
+        pass_filenames: false
       - id: cargo-fmt
         name: cargo fmt --check
         entry: cargo fmt --all -- --check

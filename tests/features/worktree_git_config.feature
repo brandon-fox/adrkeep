@@ -3,7 +3,7 @@ Feature: git-adr settings apply in worktrees
   As a developer
   I want adrkeep to read the shared git config from a worktree
 
-  @issue-81
+  @issue-81 @req:dual-parser/git-adr-config-in-worktrees-and-submodules
   Scenario: records-dir set with git config is honoured in a worktree
     Given an initialized git repository with branch "main"
     And a file "README.md" with contents:

@@ -46,6 +46,7 @@ Feature: Read-only release readiness gates alongside release-please
       {".": "0.1.0"}
       """
 
+  @req:release-readiness-gates/release-report-envelope-and-exit-codes @req:release-readiness-gates/manifest-and-release-please-gates-rel001-rel002 @req:release-readiness-gates/bump-recommendation-mirrors-release-please
   Scenario: A consistent repository passes every gate, verifies its release tag, and recommends the next bump from Conventional Commits
     When I run "adrkeep init --format v2 --json"
     Then the command succeeds with exit code 0
@@ -71,6 +72,7 @@ Feature: Read-only release readiness gates alongside release-please
     And JSON path "data.recommended_bump" equals string "patch"
     And JSON path "data.latest_tag" equals string "v0.1.0"
 
+  @req:release-readiness-gates/read-only-release-commands @req:release-readiness-gates/change-delta-and-semver-gates-rel003-rel004
   Scenario: Pre-cut gates block empty and under-bumped releases and never touch the working tree
     When I run "adrkeep init --format v2 --json"
     Then the command succeeds with exit code 0
@@ -95,6 +97,7 @@ Feature: Read-only release readiness gates alongside release-please
     And the JSON gate "REL004" has passed true
     And the file "Cargo.toml" does not contain "0.2.0"
 
+  @req:release-readiness-gates/manifest-and-release-please-gates-rel001-rel002 @req:release-readiness-gates/governance-and-portability-gates-rel005-rel007 @req:release-readiness-gates/tag-integrity-gate-rel010
   Scenario: Manifest drift, python dependencies, release-please drift, and mismatched tags fail the gates
     When I run "adrkeep init --format v2 --json"
     Then the command succeeds with exit code 0
@@ -137,6 +140,7 @@ Feature: Read-only release readiness gates alongside release-please
     Then the command succeeds with exit code 1
     And the JSON gate "REL010" has passed false
 
+  @req:release-readiness-gates/commit-and-worktree-hygiene-gates-rel008-rel009 @req:release-readiness-gates/governance-and-portability-gates-rel005-rel007
   Scenario: Unmerged ADR drafts and non-conventional commits are rejected
     When I run "adrkeep init --format v2 --json"
     Then the command succeeds with exit code 0
@@ -170,6 +174,7 @@ Feature: Read-only release readiness gates alongside release-please
     And the JSON gate "REL006" has passed false
     And the JSON gate "REL008" has passed false
 
+  @req:release-readiness-gates/gate-modes @req:release-readiness-gates/tag-integrity-gate-rel010
   Scenario: Tag verification requires git, base-branch reachability, and the bump its commits require
     When I run "adrkeep init --format v2 --json"
     Then the command succeeds with exit code 0
@@ -222,6 +227,7 @@ Feature: Read-only release readiness gates alongside release-please
     And the JSON gate "REL004" has passed false
     And the JSON gate "REL010" has passed false
 
+  @req:release-readiness-gates/tag-integrity-gate-rel010
   Scenario: A tagged release on the base branch that covers its required bump passes tag verification
     When I run "adrkeep init --format v2 --json"
     Then the command succeeds with exit code 0
@@ -270,6 +276,7 @@ Feature: Read-only release readiness gates alongside release-please
     And the JSON gate "REL004" has passed true
     And the JSON gate "REL010" has passed true
 
+  @req:release-readiness-gates/commit-and-worktree-hygiene-gates-rel008-rel009
   Scenario: Release status evaluates commit hygiene over the requested --since-tag range and fails on unreadable history
     When I run "adrkeep init --format v2 --json"
     Then the command succeeds with exit code 0

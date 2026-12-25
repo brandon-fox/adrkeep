@@ -30,6 +30,7 @@ fn read_json(rel: &str) -> Value {
     serde_json::from_str(&raw).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
+// @req:agent-context-mcp/packaged-agent-integrations
 #[test]
 fn packaged_skills_match_agent_skills() {
     let update = std::env::var_os("UPDATE_PACKAGES").is_some();
