@@ -456,9 +456,10 @@ fn collect_scoped_candidates(
             .then_with(|| format_adr_id(&a.record).cmp(&format_adr_id(&b.record)))
     });
     let predecessors = predecessors_by_id(records);
+    let amendments = amendments_by_id(records);
     let active_decisions = ranked_active
         .into_iter()
-        .map(|scoped| build_active_decision(scoped, &predecessors))
+        .map(|scoped| build_active_decision(scoped, &predecessors, &amendments))
         .collect();
 
     let mut ranked_notices: Vec<(usize, DoNotFollowNotice)> = notices_by_id.into_values().collect();
@@ -596,14 +597,33 @@ fn predecessors_by_id(records: &[AdrRecord]) -> BTreeMap<String, Vec<String>> {
     map
 }
 
+/// Maps each decision to the accepted decisions that amend it. A draft or a retired amendment
+/// changes nothing.
+fn amendments_by_id(records: &[AdrRecord]) -> BTreeMap<String, Vec<String>> {
+    let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let accepted = records
+        .iter()
+        .filter(|r| r.frontmatter.status == AdrStatus::Accepted);
+    for rec in accepted {
+        for target in &rec.frontmatter.amends {
+            map.entry(crate::lineage::normalize_id(target))
+                .or_default()
+                .push(format_adr_id(rec));
+        }
+    }
+    map
+}
+
 fn build_active_decision(
     scoped: ScopedMatch,
     predecessors: &BTreeMap<String, Vec<String>>,
+    amendments: &BTreeMap<String, Vec<String>>,
 ) -> ActiveDecision {
     let rec = &scoped.record;
     let id = format_adr_id(rec);
     ActiveDecision {
         supersedes: predecessors.get(&id).cloned().unwrap_or_default(),
+        amended_by: amendments.get(&id).cloned().unwrap_or_default(),
         id,
         title: rec.title.clone(),
         status: "accepted".to_string(),
@@ -736,6 +756,7 @@ fn compact_active_decision(item: &ActiveDecision) -> ActiveDecision {
         decision_summary: truncate_chars(&item.decision_summary, 72),
         key_consequences: Vec::new(),
         supersedes: item.supersedes.clone(),
+        amended_by: item.amended_by.clone(),
     }
 }
 

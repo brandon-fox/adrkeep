@@ -47,6 +47,7 @@
         "supersedes": { "type": "array", "items": { "type": "string" } },
         "superseded_by": { "type": ["string", "null"] },
         "relates_to": { "type": "array", "items": { "type": "string" } },
+        "amends": { "type": "array", "items": { "type": "string" } },
         "deprecation_reason": { "type": ["string", "null"] },
         "decides": { "type": ["string", "null"] },
         "template": { "type": ["string", "null"] }
@@ -88,7 +89,7 @@
           "target_numeric_id": { "type": "string" },
           "relation_type": {
             "type": "string",
-            "enum": ["supersedes", "superseded_by", "relates_to"]
+            "enum": ["supersedes", "superseded_by", "relates_to", "amends"]
           },
           "is_reciprocal": { "type": "boolean" },
           "line_number": { "type": "integer", "minimum": 1 }

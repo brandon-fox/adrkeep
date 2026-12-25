@@ -210,14 +210,17 @@ fn build_links(fm: &AdrFrontmatter, yaml_slice: &str, yaml_start_line: usize) ->
             line_number: by_line,
         });
     }
-    let rel_line = find_yaml_key_line(yaml_slice, "relates_to", yaml_start_line);
-    for target in &fm.relates_to {
-        links.push(AdrLink {
+    for (key, targets, relation_type) in [
+        ("relates_to", &fm.relates_to, LinkRelation::RelatesTo),
+        ("amends", &fm.amends, LinkRelation::Amends),
+    ] {
+        let line_number = find_yaml_key_line(yaml_slice, key, yaml_start_line);
+        links.extend(targets.iter().map(|target| AdrLink {
             target_numeric_id: target.clone(),
-            relation_type: LinkRelation::RelatesTo,
+            relation_type,
             is_reciprocal: false,
-            line_number: rel_line,
-        });
+            line_number,
+        }));
     }
     links
 }

@@ -23,6 +23,7 @@ erDiagram
         string[] supersedes
         string superseded_by "optional"
         string[] relates_to
+        string[] amends
         string deprecation_reason "optional"
         string decides "optional"
         string template "optional"
@@ -78,6 +79,7 @@ erDiagram
         string decision_summary
         string[] key_consequences
         string[] supersedes
+        string[] amended_by
     }
     DoNotFollowNotice {
         string id

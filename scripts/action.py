@@ -68,7 +68,11 @@ def comment_body(context, blob_url):
         path = urllib.request.pathname2url(record["path"]) if os.name != "nt" else record["path"]
         return f"[{plain(record['id'])}]({blob_url}/{path.replace(')', '%29')})"
 
-    active = [f"- {link(r)} {plain(r['title'])}" for r in context["active_decisions"]]
+    def amended(record):
+        ids = ", ".join(record.get("amended_by", []))
+        return f" (amended by {ids})" if ids else ""
+
+    active = [f"- {link(r)} {plain(r['title'])}{amended(r)}" for r in context["active_decisions"]]
     obsolete = [f"- {link(r)} {plain(r['title'])}: {plain(r['notice'])}" for r in context["do_not_follow"]]
     if not active and not obsolete:
         return None

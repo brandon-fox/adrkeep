@@ -171,6 +171,10 @@ pub struct AdrFrontmatter {
     pub superseded_by: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub relates_to: Vec<String>,
+    /// IDs of decisions this one changes in part while they stay in force. The reverse,
+    /// "amended by", is always derived, so the two sides cannot disagree.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub amends: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deprecation_reason: Option<String>,
     /// Names the project-level fact this record decides (only `template` is defined).
@@ -202,6 +206,7 @@ pub enum LinkRelation {
     Supersedes,
     SupersededBy,
     RelatesTo,
+    Amends,
 }
 
 /// Individual cross-ADR relationship entry with its source line number.
@@ -308,6 +313,9 @@ pub struct ActiveDecision {
     /// the lineage next to the decision. Omitted when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supersedes: Vec<String>,
+    /// Accepted decisions that amend this one; read them together. Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub amended_by: Vec<String>,
 }
 
 /// Negative guardrail warning against following a `rejected`, `deprecated`, or `superseded` ADR (`Invariant I6`).
@@ -555,6 +563,11 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
         "Atomically supersede an accepted ADR with bidirectional DAG validation",
     ),
     (
+        "link",
+        "M2",
+        "Record that a decision amends or relates to another",
+    ),
+    (
         "index",
         "M2",
         "Regenerate index.md across all statuses with optional Mermaid lineage",
@@ -709,9 +722,8 @@ const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
 /// ADR-0008 tier of a command. Commands not named here are supported.
 fn command_tier(name: &str) -> SupportTier {
     match name {
-        "capabilities" | "schema" | "mcp" | "templates" | "context" | "release" | "graph" => {
-            SupportTier::Experimental
-        }
+        "capabilities" | "schema" | "mcp" | "templates" | "context" | "release" | "graph"
+        | "link" => SupportTier::Experimental,
         "migrate" => SupportTier::Deferred,
         _ => SupportTier::Supported,
     }

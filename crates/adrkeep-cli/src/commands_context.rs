@@ -82,6 +82,9 @@ fn render_context_markdown(bundle: &ContextBundle) -> String {
             if !dec.supersedes.is_empty() {
                 let _ = writeln!(out, "  - Replaces {}", dec.supersedes.join(", "));
             }
+            if !dec.amended_by.is_empty() {
+                let _ = writeln!(out, "  - Amended by {}", dec.amended_by.join(", "));
+            }
             for c in &dec.key_consequences {
                 let _ = writeln!(out, "  - {c}");
             }

@@ -1,5 +1,5 @@
 //! Decision lineage graph (`adrkeep graph`, `index --mermaid`): records as nodes, declared
-//! `supersedes` / `superseded_by` / `relates_to` links as edges.
+//! `supersedes` / `superseded_by` / `amends` / `relates_to` links as edges.
 //!
 //! adrkeep emits the graph as data and as plain Mermaid text; GitHub, MkDocs and Backstage
 //! render it. Supersession edges point from successor to predecessor (`0002 supersedes 0001`),
@@ -24,6 +24,8 @@ pub enum EdgeRelation {
     Supersedes,
     /// `from` declares `to` as related (Format v2 `relates_to`).
     RelatesTo,
+    /// `from` changes part of `to`, which stays in force (`amends`).
+    Amends,
 }
 
 /// One decision in the graph (`schemas/graph.schema.json`).
@@ -111,6 +113,9 @@ impl LineageGraph {
             }
             for other in &rec.frontmatter.relates_to {
                 edges.insert(edge(&id, other, EdgeRelation::RelatesTo));
+            }
+            for other in &rec.frontmatter.amends {
+                edges.insert(edge(&id, other, EdgeRelation::Amends));
             }
         }
         edges.retain(|e| !e.from.is_empty() && !e.to.is_empty());
@@ -224,8 +229,8 @@ impl LineageGraph {
         }
     }
 
-    /// Renders a Mermaid flowchart: nodes styled by status, `supersedes` solid, `relates_to`
-    /// dashed. Links to files are left out: GitHub blocks Mermaid `click` lines.
+    /// Renders a Mermaid flowchart: nodes styled by status, `supersedes` and `amends` solid,
+    /// `relates_to` dashed. Links to files are left out: GitHub blocks Mermaid `click` lines.
     pub fn to_mermaid(&self) -> String {
         self.render_mermaid(true)
     }
@@ -263,6 +268,7 @@ impl LineageGraph {
             let arrow = match e.relation {
                 EdgeRelation::Supersedes => "-->|supersedes|",
                 EdgeRelation::RelatesTo => "-.->|relates to|",
+                EdgeRelation::Amends => "-->|amends|",
             };
             let _ = writeln!(
                 out,
@@ -378,6 +384,7 @@ mod tests {
                 supersedes: Vec::new(),
                 superseded_by: None,
                 relates_to: Vec::new(),
+                amends: Vec::new(),
                 deprecation_reason: None,
                 decides: None,
                 template: None,

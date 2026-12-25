@@ -61,6 +61,11 @@
             "description": "IDs this decision replaced. Omitted when empty.",
             "type": "array",
             "items": { "type": "string" }
+          },
+          "amended_by": {
+            "description": "Accepted decisions that amend this one; read them together. Omitted when empty.",
+            "type": "array",
+            "items": { "type": "string" }
           }
         }
       }
