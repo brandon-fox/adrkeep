@@ -39,18 +39,14 @@ def _(world, session):
     steps = json.loads((GOLDEN / f"{session}.json").read_text(encoding="utf-8"))
     commands = [line for line in SESSIONS[session] if line.startswith(("pyadr ", "git-adr "))]
     assert [step["command"] for step in steps] == commands, "recording is stale; record it again"
-    session_repo(world.fresh_repo())
+    session_repo(world)
     return {"session": session, "pyadr": steps, "adrkeep": []}
 
 
 @when("adrkeep replays the session")
 def _(world, recording):
-    def run(tool, args):
-        res = world.run_as(tool, args)
-        return res.exit_code, res.stdout
-
     for line in SESSIONS[recording["session"]]:
-        step = play(world.repo, line, run)
+        step = play(world, line, world.run_as)
         if step is not None:
             recording["adrkeep"].append(step | {"log": str(world.last)})
 

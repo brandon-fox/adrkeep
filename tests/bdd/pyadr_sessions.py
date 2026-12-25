@@ -11,17 +11,15 @@ pyadr is unmaintained, so CI never installs it. To record again (only if pyadr r
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
+
+from support import EXE_SUFFIX, World
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 GOLDEN = FIXTURES / "pyadr-golden"
-GIT = shutil.which("git") or "git"
 
 # `edit`, `rm` and `git` lines are setup between commands.
 SESSIONS: dict[str, list[str]] = {
@@ -96,9 +94,9 @@ SESSIONS: dict[str, list[str]] = {
 CAPTURED = re.compile(r"helper (?!sync-filename)|config (?!--unset|-u|\S+ \S)")
 
 
-def session_repo(path: Path) -> None:
+def session_repo(world: World) -> None:
     """A git repository on `main` whose only commit holds the pyadr fixture repository."""
-    shutil.copytree(FIXTURES / "pyadr-repo", path, dirs_exist_ok=True)
+    shutil.copytree(FIXTURES / "pyadr-repo", world.fresh_repo(), dirs_exist_ok=True)
     for args in (
         ["init", "-q", "-b", "main"],
         ["config", "user.name", "adrkeep tests"],
@@ -107,71 +105,62 @@ def session_repo(path: Path) -> None:
         ["add", "-A"],
         ["commit", "-q", "-m", "fixture"],
     ):
-        git(path, *args)
-
-
-def git(repo: Path, *args: str) -> str:
-    proc = subprocess.run([GIT, *args], cwd=repo, capture_output=True, text=True, check=True)
-    return proc.stdout.strip()
+        world.git(*args)
 
 
 def without_date(text: str) -> str:
     return re.sub(r"(\* Date: ).*", r"\1<date>", text)
 
 
-def snapshot(repo: Path) -> dict:
+def snapshot(world: World) -> dict:
     """What a command left behind: each record's text with dates normalized, `.adr`, and git."""
     files = {}
+    repo = world.repo
     for path in sorted(repo.rglob("*")):
         rel = path.relative_to(repo).as_posix()
         if path.is_file() and not rel.startswith(".git/"):
             files[rel] = without_date(path.read_text(encoding="utf-8"))
     return {
         "files": files,
-        "branch": git(repo, "branch", "--show-current"),
-        "commit": git(repo, "log", "-1", "--format=%s"),
+        "branch": world.git("branch", "--show-current"),
+        "commit": world.git("log", "-1", "--format=%s"),
         "committed": sorted(
-            git(repo, "show", "--no-renames", "--name-only", "--format=", "HEAD").splitlines()
+            world.git("show", "--no-renames", "--name-only", "--format=", "HEAD").splitlines()
         ),
     }
 
 
-def play(repo: Path, line: str, run) -> dict | None:
-    """Run one session line. `run(name, args)` executes pyadr or git-adr and returns
-    (exit code, stdout); setup lines (`edit`, `rm`, `git`) return None."""
+def play(world: World, line: str, run) -> dict | None:
+    """Run one session line. `run(name, args)` executes pyadr or git-adr and returns its
+    result; setup lines (`edit`, `rm`, `git`) return None."""
     verb, *args = line.split(" ")
     if verb == "edit":
         old, new = " ".join(args[1:]).split("|")
-        target = repo / args[0]
+        target = world.repo / args[0]
         target.write_bytes(target.read_bytes().replace(old.encode(), new.encode()))
         return None
     if verb == "rm":
-        shutil.rmtree(repo / args[0])
+        shutil.rmtree(world.repo / args[0])
         return None
     if verb == "git":
-        git(repo, *args)
+        world.git(*args)
         return None
-    code, stdout = run(verb, args)
-    step = {"command": line, "ok": code == 0, **snapshot(repo)}
-    if CAPTURED.search(line) and code == 0:
-        step["stdout"] = stdout.splitlines()
+    result = run(verb, args)
+    step = {"command": line, "ok": result.exit_code == 0, **snapshot(world)}
+    if CAPTURED.search(line) and step["ok"]:
+        step["stdout"] = result.stdout.splitlines()
     return step
 
 
 def record(bin_dir: Path) -> None:
+    world = World()
+
+    def run(tool: str, args: list[str]):
+        return world.run(args, persona=None, exe=bin_dir / f"{tool}{EXE_SUFFIX}")
+
     for name, lines in SESSIONS.items():
-        with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp) / "repo"
-            session_repo(repo)
-
-            def run(tool: str, args: list[str], cwd: Path = repo) -> tuple[int, str]:
-                proc = subprocess.run(
-                    [str(bin_dir / tool), *args], cwd=cwd, capture_output=True, text=True,
-                    env={**os.environ, "NO_COLOR": "1"}, check=False,
-                )
-                return proc.returncode, proc.stdout
-
-            steps = [step for line in lines if (step := play(repo, line, run))]
+        session_repo(world)
+        steps = [step for line in lines if (step := play(world, line, run))]
         # A file's text is written once and then only when a command changes it.
         previous: dict = {}
         for step in steps:
@@ -183,6 +172,7 @@ def record(bin_dir: Path) -> None:
         out = GOLDEN / f"{name}.json"
         out.write_text(json.dumps(steps, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"{out.name}: {len(steps)} commands")
+    world.cleanup()
 
 
 if __name__ == "__main__":
