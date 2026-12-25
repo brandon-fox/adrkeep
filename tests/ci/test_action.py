@@ -45,9 +45,9 @@ class Manifest(unittest.TestCase):
 
 class CommentText(unittest.TestCase):
     def test_active_and_obsolete_decisions_are_listed_apart(self):
-        body = action_comment.comment_body(context([ACTIVE], [OLD]), BLOB, MARKER)
+        body = action_comment.comment_body(context([ACTIVE | {"amended_by": ["0005"]}], [OLD]), BLOB, MARKER)
         active, obsolete = body.split("do not follow")
-        self.assertIn("[0002](https://example.test/blob/abc/docs/adr/0002-use-redis.md) Use Redis", active)
+        self.assertIn("[0002](https://example.test/blob/abc/docs/adr/0002-use-redis.md) Use Redis (amended by 0005)", active)
         self.assertIn("Superseded by 0002.", obsolete)
 
     def test_no_decision_means_no_comment(self):

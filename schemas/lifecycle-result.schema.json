@@ -20,6 +20,7 @@
         "reject",
         "deprecate",
         "supersede",
+        "link",
         "index",
         "sync",
         "migrate",

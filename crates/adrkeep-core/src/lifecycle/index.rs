@@ -237,6 +237,7 @@ mod tests {
                 },
                 superseded_by: sup_by.map(ToString::to_string),
                 relates_to: Vec::new(),
+                amends: Vec::new(),
                 deprecation_reason: None,
                 decides: None,
                 template: None,

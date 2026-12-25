@@ -1194,6 +1194,105 @@ pub fn deprecate_adr(
     })
 }
 
+/// A link [`link_adrs`] can write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkKind {
+    /// `from` changes part of `to`, which stays in force.
+    Amends,
+    /// `from` and `to` concern each other.
+    RelatesTo,
+}
+
+impl LinkKind {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Amends => "amends",
+            Self::RelatesTo => "relates_to",
+        }
+    }
+}
+
+/// Adds `to_target` to the `amends` or `relates_to` list of `from_target`. Only that record
+/// changes; the other direction is derived wherever it is shown.
+pub fn link_adrs(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    from_target: &str,
+    kind: LinkKind,
+    to_target: &str,
+) -> Result<LifecycleReport, LifecycleError> {
+    let invalid = |message: String, hint: &str| LifecycleError::InvalidInput {
+        message,
+        hint: hint.to_string(),
+    };
+    let records_dir = repo_root.join(&cfg.records_dir);
+    let _lock = lock_records(&records_dir)?;
+    let from_path = resolve_adr_target(repo_root, &records_dir, from_target)?;
+    let to_path = resolve_adr_target(repo_root, &records_dir, to_target)?;
+    if from_path == to_path {
+        return Err(invalid(
+            "An ADR cannot be linked to itself.".to_string(),
+            "Name two different records.",
+        ));
+    }
+    let from = parse_adr_file(repo_root, &from_path)?;
+    let to = parse_adr_file(repo_root, &to_path)?;
+    let Some(to_id) = to.numeric_id.clone() else {
+        return Err(invalid(
+            format!(
+                "'{}' has no number yet, so it cannot be linked to.",
+                to.file_path
+            ),
+            "Accept it first; a draft can link to a numbered record.",
+        ));
+    };
+    if from.format_version == FormatVersion::V1Madr2 {
+        return Err(invalid(
+            format!(
+                "'{}' is a MADR 2.1.2 record, which has no field for links.",
+                from.file_path
+            ),
+            "Mention the other record in the text, or keep the link in a frontmatter record.",
+        ));
+    }
+    if kind == LinkKind::Amends && to.frontmatter.status != AdrStatus::Accepted {
+        return Err(LifecycleError::InvalidStateTransition {
+            id_or_path: to.file_path,
+            current_status: to.frontmatter.status.as_str().to_string(),
+            attempted_action: "amend".to_string(),
+            hint: "Only a decision in force can be amended.".to_string(),
+        });
+    }
+    let mut affected = Vec::new();
+    let present = match kind {
+        LinkKind::Amends => from.frontmatter.amends.contains(&to_id),
+        LinkKind::RelatesTo => from.frontmatter.relates_to.contains(&to_id),
+    };
+    if !present {
+        let raw = read_str(&from_path)?;
+        let patch = MutationPatch {
+            add_link: Some((kind.key(), to_id)),
+            ..Default::default()
+        };
+        let updated = apply_patch(&raw, from.format_version, &patch, &from.file_path)?;
+        affected.push(atomic_write_rel(repo_root, &from_path, &updated)?);
+    }
+    let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
+    affected.extend(index_path.clone());
+    Ok(LifecycleReport {
+        action: "link".to_string(),
+        records_dir: cfg.records_dir.clone(),
+        affected_files: affected,
+        removed_files: Vec::new(),
+        primary_record: Some(parse_adr_file(repo_root, &from_path)?),
+        secondary_record: Some(to),
+        index_path,
+        git_branch: None,
+        git_commit: None,
+        output: None,
+    })
+}
+
 /// Atomically marks `old_target` as `superseded` by `new_target` with reciprocal
 /// `superseded_by` / `supersedes` links (`Invariant I2`).
 ///

@@ -26,7 +26,11 @@ def comment_body(context, blob_url, marker):
     def link(record):
         return f"[{plain(record['id'])}]({blob_url}/{quote(record['path'])})"
 
-    active = [f"- {link(r)} {plain(r['title'])}" for r in context["active_decisions"]]
+    def amended(record):
+        ids = plain(", ".join(record.get("amended_by", [])))
+        return f" (amended by {ids})" if ids else ""
+
+    active = [f"- {link(r)} {plain(r['title'])}{amended(r)}" for r in context["active_decisions"]]
     obsolete = [f"- {link(r)} {plain(r['title'])}: {plain(r['notice'])}" for r in context["do_not_follow"]]
     if not active and not obsolete:
         return None

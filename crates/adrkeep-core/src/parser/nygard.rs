@@ -94,6 +94,9 @@ fn relation_of(line: &str) -> Option<LinkRelation> {
         Some(LinkRelation::SupersededBy)
     } else if has("supersedes", "supercedes") {
         Some(LinkRelation::Supersedes)
+    } else if lower.starts_with("amends") {
+        // The `Amended by` line on the other record says the same thing.
+        Some(LinkRelation::Amends)
     } else {
         None
     }
@@ -169,6 +172,7 @@ pub(super) fn parse_nygard_record(
             .filter(move |l| l.relation_type == relation)
             .map(|l| l.target_numeric_id.clone())
     };
+    let amends = targets(LinkRelation::Amends).collect();
     let supersedes = targets(LinkRelation::Supersedes).collect();
     let superseded_by = targets(LinkRelation::SupersededBy).next();
     let (numeric_id, is_draft_xxxx, slug) = parse_filename_identity(Path::new(file_path));
@@ -192,6 +196,7 @@ pub(super) fn parse_nygard_record(
             supersedes,
             superseded_by,
             relates_to: Vec::new(),
+            amends,
             deprecation_reason: section.deprecation_reason,
             decides: None,
             template: None,

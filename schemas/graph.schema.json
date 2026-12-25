@@ -33,8 +33,8 @@
           "to": { "type": "string" },
           "relation": {
             "type": "string",
-            "enum": ["supersedes", "relates_to"],
-            "description": "`supersedes`: from replaces to. `relates_to`: from declares to as related."
+            "enum": ["supersedes", "relates_to", "amends"],
+            "description": "`supersedes`: from replaces to. `relates_to`: from declares to as related. `amends`: from changes part of to, which stays in force."
           }
         }
       }

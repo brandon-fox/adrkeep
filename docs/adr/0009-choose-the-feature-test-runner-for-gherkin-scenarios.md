@@ -11,6 +11,8 @@ affects:
 - tests/**
 - crates/adrkeep-cli/tests/**
 - deny.toml
+amends:
+- '0002'
 ---
 
 # Choose the feature-test runner for Gherkin scenarios

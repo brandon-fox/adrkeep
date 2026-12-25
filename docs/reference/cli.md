@@ -26,6 +26,7 @@ Commands:
   reject            Reject a proposed ADR and assign its sequential numeric ID
   deprecate         Deprecate an accepted ADR with date and optional reason
   supersede         Atomically supersede an accepted ADR with bidirectional DAG validation
+  link              Record that a decision amends or relates to another (experimental)
   index             Regenerate ADR index.md across all statuses [alias: toc]
   graph             Print the decision lineage graph as Mermaid, or nodes and edges with --json (experimental)
   sync              Synchronize ADR filenames with their # Title heading slug
@@ -356,6 +357,26 @@ Options:
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --no-stage                   Skip automatic git staging (for git-adr persona)
   -c, --commit                     Create a standardized git commit for the ADR change
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
+  -h, --help                       Print help
+```
+
+### `adrkeep link`
+
+```text
+Record that a decision amends or relates to another (experimental)
+
+Usage: adrkeep link [OPTIONS] <FROM> <RELATION> <TO>
+
+Arguments:
+  <FROM>      ADR that carries the link: ID, stem, or path
+  <RELATION>  `amends`: changes part of the other decision, which stays in force [possible values: amends, relates-to]
+  <TO>        ADR it points to
+
+Options:
+      --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```

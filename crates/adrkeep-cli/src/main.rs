@@ -34,8 +34,8 @@ use commands_compat::{run_helper, run_legacy_config, LegacyInitArgs};
 use commands_context::run_context;
 use commands_lifecycle::{
     emit_config_error, emit_diagnostics, print_json_envelope, run_commit, run_deprecate, run_index,
-    run_init, run_migrate, run_propose, run_supersede, run_sync, run_transition, CmdContext,
-    GitOpts, GitStageCommitArgs, ProposeMetaArgs,
+    run_init, run_link, run_migrate, run_propose, run_supersede, run_sync, run_transition,
+    CmdContext, GitOpts, GitStageCommitArgs, LinkRelationArg, ProposeMetaArgs,
 };
 use commands_release::{run_release, ReleaseAction};
 
@@ -227,6 +227,17 @@ enum Commands {
         git: GitStageCommitArgs,
     },
 
+    /// Record that a decision amends or relates to another (experimental)
+    Link {
+        /// ADR that carries the link: ID, stem, or path
+        from: String,
+        /// `amends`: changes part of the other decision, which stays in force
+        #[arg(value_enum)]
+        relation: LinkRelationArg,
+        /// ADR it points to
+        to: String,
+    },
+
     /// Regenerate ADR index.md across all statuses
     #[command(visible_alias = "toc")]
     Index {
@@ -348,6 +359,7 @@ impl Commands {
             Self::Reject { .. } => "reject",
             Self::Deprecate { .. } => "deprecate",
             Self::Supersede { .. } => "supersede",
+            Self::Link { .. } => "link",
             Self::Index { .. } => "index",
             Self::Graph { .. } => "graph",
             Self::Sync => "sync",
@@ -895,6 +907,7 @@ fn main() -> ExitCode {
             accept,
             git,
         } => run_supersede(ctx, &old_target, &new_target, accept, git.into()),
+        Commands::Link { from, relation, to } => run_link(ctx, &from, relation, &to),
         Commands::Index { mermaid } => run_index(ctx, mermaid),
         Commands::Graph { id } => commands_context::run_graph(ctx, id.as_deref()),
         Commands::Sync => run_sync(ctx),

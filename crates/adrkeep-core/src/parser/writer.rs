@@ -27,6 +27,8 @@ pub struct MutationPatch {
     pub date: Option<String>,
     pub superseded_by: Option<String>,
     pub add_supersedes: Vec<String>,
+    /// Format v2 only: a list field (`amends`, `relates_to`) and the ID to add to it.
+    pub add_link: Option<(&'static str, String)>,
     pub deprecation_reason: Option<String>,
 }
 
@@ -194,6 +196,21 @@ fn replace_h1_title(body: &str, new_title: &str, eol: &str) -> String {
     out
 }
 
+fn add_to_list(fm: &mut serde_yaml::Mapping, key: &str, id: &str) {
+    let entry = fm
+        .entry(key.into())
+        .or_insert_with(|| serde_yaml::Value::Sequence(Vec::new()));
+    if !entry.is_sequence() {
+        *entry = serde_yaml::Value::Sequence(Vec::new());
+    }
+    if let serde_yaml::Value::Sequence(ids) = entry {
+        let id = serde_yaml::Value::from(id);
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+}
+
 fn patch_v2(raw: &str, patch: &MutationPatch) -> Result<String, ParseError> {
     let split = split_frontmatter(raw, "<memory>")?;
     let invalid_yaml = |err: serde_yaml::Error| {
@@ -232,21 +249,11 @@ fn patch_v2(raw: &str, patch: &MutationPatch) -> Result<String, ParseError> {
     if let Some(ref sup_by) = patch.superseded_by {
         set(&mut fm, "superseded_by", sup_by);
     }
-    if !patch.add_supersedes.is_empty() {
-        let entry = fm
-            .entry("supersedes".into())
-            .or_insert_with(|| serde_yaml::Value::Sequence(Vec::new()));
-        if !entry.is_sequence() {
-            *entry = serde_yaml::Value::Sequence(Vec::new());
-        }
-        if let serde_yaml::Value::Sequence(ids) = entry {
-            for old_id in &patch.add_supersedes {
-                let id = serde_yaml::Value::from(old_id.as_str());
-                if !ids.contains(&id) {
-                    ids.push(id);
-                }
-            }
-        }
+    for old_id in &patch.add_supersedes {
+        add_to_list(&mut fm, "supersedes", old_id);
+    }
+    if let Some((key, ref id)) = patch.add_link {
+        add_to_list(&mut fm, key, id);
     }
     if let Some(ref reason) = patch.deprecation_reason {
         set(&mut fm, "deprecation_reason", reason);
@@ -725,11 +732,13 @@ mod patch_tests {
                 deprecation_reason: Some("why".into()),
                 superseded_by: Some("0005".into()),
                 title: Some("Renamed".into()),
+                add_link: Some(("amends", "0002".into())),
             },
             "t.md",
         )
         .expect("patch");
         assert!(out.contains("custom_key: keep"), "{out}");
+        assert!(out.contains("amends:\n- '0002'"), "{out}");
         assert_eq!(
             out.matches("'0004'").count()
                 + out.matches("\"0004\"").count()

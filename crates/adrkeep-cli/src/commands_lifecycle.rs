@@ -12,8 +12,9 @@ use std::process::ExitCode;
 use adrkeep_core::config::ResolvedConfig;
 use adrkeep_core::git::{GitClient, GitError};
 use adrkeep_core::lifecycle::{
-    build_index_report, deprecate_adr, init_repo, migrate_records, propose_adr, supersede_adr,
-    sync_filenames, transition_proposed, validate_proposal, DraftInput, LifecycleError,
+    build_index_report, deprecate_adr, init_repo, link_adrs, migrate_records, propose_adr,
+    supersede_adr, sync_filenames, transition_proposed, validate_proposal, DraftInput,
+    LifecycleError, LinkKind,
 };
 use adrkeep_core::models::{
     AdrStatus, AuditSeverity, CliEnvelope, Diagnostic, FormatVersion, InvocationPersona,
@@ -604,6 +605,26 @@ pub(crate) fn run_supersede(
     }
     let result = supersede_adr(ctx.repo_root, ctx.cfg, old_target, new_target, accept_new);
     finish_git_lifecycle(ctx, "supersede", opts, None, result)
+}
+
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub(crate) enum LinkRelationArg {
+    Amends,
+    RelatesTo,
+}
+
+pub(crate) fn run_link(
+    ctx: CmdContext<'_>,
+    from: &str,
+    relation: LinkRelationArg,
+    to: &str,
+) -> ExitCode {
+    let kind = match relation {
+        LinkRelationArg::Amends => LinkKind::Amends,
+        LinkRelationArg::RelatesTo => LinkKind::RelatesTo,
+    };
+    let result = link_adrs(ctx.repo_root, ctx.cfg, from, kind, to);
+    emit_lifecycle_result("link", ctx.json_mode, result)
 }
 
 /// `commit` only ever stages ADR files: each path must be a plain relative path (from the

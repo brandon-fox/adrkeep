@@ -88,3 +88,11 @@ The repository SHALL ship a Claude Code marketplace (`.claude-plugin/marketplace
 #### Scenario: Packaged skills cannot drift from their owner
 - **WHEN** `cargo test` runs after one packaged `SKILL.md` was edited by hand
 - **THEN** the packaged integrations contract test fails and names the drifted file
+
+### Requirement: Context names amendments
+
+An active decision in the context bundle SHALL list the accepted decisions that amend it in `amended_by`, in JSON and in text, and MUST NOT list drafts or retired ones.
+
+#### Scenario: Amended decision
+- **WHEN** accepted `0003` amends `0002` and `adrkeep context` returns `0002`
+- **THEN** its `amended_by` is `["0003"]`

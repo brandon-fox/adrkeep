@@ -701,6 +701,28 @@ pub(crate) fn check_supersession_links(docs: &[ParsedAuditDoc], out: &mut Vec<Au
             }
         }
 
+        // Nothing but a link is lost when a related record is gone, so that is only a warning.
+        for (key, targets, severity) in [
+            ("amends", &rec.frontmatter.amends, AuditSeverity::Error),
+            (
+                "relates_to",
+                &rec.frontmatter.relates_to,
+                AuditSeverity::Warning,
+            ),
+        ] {
+            for target in targets.iter().filter(|id| !by_id.contains_key(id.as_str())) {
+                out.push(finding(
+                    "ADR009",
+                    severity,
+                    rec,
+                    doc.yaml_key_line(key, doc.title_line),
+                    false,
+                    format!("Broken {key} reference to unknown ADR '{target}'."),
+                    "Point the link at an existing numbered ADR, or remove it.",
+                ));
+            }
+        }
+
         let sup_line = doc.yaml_key_line("supersedes", doc.title_line);
         for old_id in &rec.frontmatter.supersedes {
             if !by_id.contains_key(old_id.as_str()) {

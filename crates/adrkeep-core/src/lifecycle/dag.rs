@@ -164,6 +164,7 @@ mod tests {
                 supersedes: supersedes.into_iter().map(ToString::to_string).collect(),
                 superseded_by: superseded_by.map(ToString::to_string),
                 relates_to: Vec::new(),
+                amends: Vec::new(),
                 deprecation_reason: None,
                 decides: None,
                 template: None,
