@@ -1,13 +1,14 @@
 //! `ADR013`: accepted records must not change in place between a base ref and the work tree.
 //!
 //! Only lifecycle metadata (frontmatter, and MADR 2 `Status`/`Date`/`Supersedes` header
-//! bullets) may change after acceptance; `supersede`, `deprecate` and `sync` touch nothing else. Records are matched
+//! bullets, or a Nygard `Date:` line and `## Status` section) may change after acceptance; `supersede`, `deprecate` and `sync` touch nothing else. Records are matched
 //! by numeric ID so `sync` renames still compare, and a Format version change (`migrate`) is
 //! skipped because it rewrites the whole file by design.
 
 use crate::git::GitClient;
 use crate::lifecycle::LifecycleError;
-use crate::models::{AdrStatus, AuditFinding, AuditSeverity};
+use crate::models::{AdrStatus, AuditFinding, AuditSeverity, FormatVersion};
+use crate::parser::nygard::without_lifecycle_text;
 use crate::parser::{parse_adr_str, strip_bom};
 
 use super::rules::{finding, ParsedAuditDoc};
@@ -58,7 +59,11 @@ pub(crate) fn check_accepted_edits(
         if cur.record.format_version != old.format_version {
             continue;
         }
-        if decision_text(&old_raw) != decision_text(&cur.raw) {
+        let text = |raw: &str| match old.format_version {
+            FormatVersion::Nygard => decision_text(&without_lifecycle_text(strip_bom(raw))),
+            _ => decision_text(raw),
+        };
+        if text(&old_raw) != text(&cur.raw) {
             out.push(finding(
                 "ADR013",
                 AuditSeverity::Error,

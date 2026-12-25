@@ -5,6 +5,7 @@
 //! keep working with zero file changes:
 //!
 //! 1. Built-in defaults (`records_dir = "docs/adr"`, `id_strategy = "draft-xxxx"`, etc.)
+//!    then `adr-tools`' `.adr-dir` file or `doc/adr` default
 //! 2. `.git/config` INI `[adr]` / `[git-adr]` sections (read directly without spawning `git`)
 //! 3. `.adr` legacy INI file (`pyadr` convention)
 //! 4. `pyproject.toml` under `[tool.adr]`
@@ -190,6 +191,19 @@ impl ResolvedConfig {
             base_branch_explicit: false,
             adr_only_repo: false,
         };
+
+        // 6. `adr-tools`: the directory named in `.adr-dir`, or its default `doc/adr` when that
+        // exists and `docs/adr` does not.
+        if let Ok(raw) = fs::read_to_string(repo_root.join(ADR_DIR_FILE)) {
+            let dir = raw.trim().trim_end_matches('/');
+            if !dir.is_empty() {
+                cfg.records_dir = dir.to_string();
+                cfg.config_source = ConfigSource::AdrDir;
+            }
+        } else if repo_root.join("doc/adr").is_dir() && !repo_root.join("docs/adr").exists() {
+            cfg.records_dir = "doc/adr".to_string();
+            cfg.config_source = ConfigSource::AdrDir;
+        }
 
         // 5. Lowest-tier `.git/config` INI used by `git-adr` (parsed directly so config
         // loading works even without spawning a `git` subprocess).
@@ -585,10 +599,14 @@ struct PyprojectTool {
     adr: Option<TomlAdrSection>,
 }
 
-/// Returns `true` when `dir` holds its own ADR settings: `.adr.toml`, a legacy `.adr` file,
+/// Where `adr-tools` keeps the path of the records directory.
+const ADR_DIR_FILE: &str = ".adr-dir";
+
+/// Returns `true` when `dir` holds its own ADR settings: `.adr.toml`, a legacy `.adr` or `.adr-dir` file,
 /// or a `pyproject.toml` with a `[tool.adr]` table. Used to pick the repository root.
 pub fn has_local_settings(dir: &Path) -> bool {
-    if dir.join(".adr.toml").is_file() || dir.join(".adr").is_file() {
+    let files = [".adr.toml", ".adr", ADR_DIR_FILE];
+    if files.iter().any(|name| dir.join(name).is_file()) {
         return true;
     }
     fs::read_to_string(dir.join("pyproject.toml"))

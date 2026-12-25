@@ -194,7 +194,9 @@ pub(crate) fn check_adr002(
         ));
     }
 
-    if check_slug_drift && (rec.numeric_id.is_some() || rec.is_draft_xxxx) {
+    // adr-tools names files by its own rules, so Nygard names are left alone.
+    let checks_slug = check_slug_drift && rec.format_version != FormatVersion::Nygard;
+    if checks_slug && (rec.numeric_id.is_some() || rec.is_draft_xxxx) {
         let expected_slug = title_slug(&rec.title);
         if !expected_slug.is_empty() && !slug_matches_title(&rec.slug, &rec.title) {
             let grandfathered = is_record_grandfathered(rec, cfg);
@@ -662,11 +664,10 @@ pub(crate) fn check_supersession_links(docs: &[ParsedAuditDoc], out: &mut Vec<Au
                 )),
                 Some(succ) => {
                     // MADR 2.1.2 (pyadr) records supersession only on the old record, so a
-                    // Format v1 successor without a back-link is valid; v2 stays symmetric.
-                    let successor_is_v1 = succ.record.format_version == FormatVersion::V1Madr2;
+                    // successor without a back-link is valid there; v2 stays symmetric.
+                    let may_omit = succ.record.format_version != FormatVersion::V2Frontmatter;
                     if let Some(ref cur_id) = rec.numeric_id {
-                        if !successor_is_v1 && !succ.record.frontmatter.supersedes.contains(cur_id)
-                        {
+                        if !may_omit && !succ.record.frontmatter.supersedes.contains(cur_id) {
                             out.push(finding(
                                 "ADR009",
                                 AuditSeverity::Error,

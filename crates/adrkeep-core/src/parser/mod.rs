@@ -2,12 +2,14 @@
 //!
 //! Format detection is automatic per file: documents beginning with `---\n` or `---\r\n`
 //! route to [`crate::parser::frontmatter_v2::parse_v2_record`], while all others route to
-//! [`crate::parser::madr_v1::parse_v1_record`].
+//! [`crate::parser::madr_v1::parse_v1_record`], which hands documents that keep their status in a
+//! `## Status` section to the read-only `nygard` parser.
 
 pub mod frontmatter_v2;
 pub mod lines;
 pub mod madr_v1;
 pub mod markdown;
+pub(crate) mod nygard;
 pub mod writer;
 
 use std::fs;
@@ -39,6 +41,11 @@ pub enum ParseError {
     AmbiguousTarget { query: String, matches: Vec<String> },
     #[error("refusing path '{query}' outside configured ADR directory '{records_dir}'")]
     PathTraversal { query: String, records_dir: String },
+    /// A command would have to rewrite a record in a format adrkeep only reads.
+    #[error(
+        "'{file_path}' is a Nygard (adr-tools) record, which adrkeep reads but does not change"
+    )]
+    ReadOnlyFormat { file_path: String },
     /// Structural or core metadata defect (`ADR003`) with exact 1-indexed line bounds.
     #[error("ADR003 in '{file_path}' at line {line_start}: {message}")]
     Adr003 {
@@ -75,7 +82,8 @@ impl ParseError {
             Self::Io { .. }
             | Self::NotFound { .. }
             | Self::AmbiguousTarget { .. }
-            | Self::PathTraversal { .. } => 2,
+            | Self::PathTraversal { .. }
+            | Self::ReadOnlyFormat { .. } => 2,
         }
     }
 
@@ -128,6 +136,18 @@ impl ParseError {
                 message: self.to_string(),
                 remediation_hint: Some(
                     "Specify an ADR numeric ID, filename stem, or relative path within the configured records_dir."
+                        .to_string(),
+                ),
+            },
+            Self::ReadOnlyFormat { file_path } => Diagnostic {
+                code: "READ_ONLY_FORMAT".to_string(),
+                severity: AuditSeverity::Error,
+                file_path: Some(file_path.clone()),
+                line_start: None,
+                line_end: None,
+                message: self.to_string(),
+                remediation_hint: Some(
+                    "Edit its `## Status` section by hand, for example `Superseded by [5. New title](0005-new-title.md)`."
                         .to_string(),
                 ),
             },
@@ -515,7 +535,7 @@ mod tests {
                 date: Some("2026-12-11".to_string()),
                 ..Default::default()
             };
-            let mutated = apply_patch(&doc, FormatVersion::V2Frontmatter, &patch).expect("patch");
+            let mutated = apply_patch(&doc, FormatVersion::V2Frontmatter, &patch, "t.md").expect("patch");
             let parsed = parse_adr_str(&mutated, "docs/adr/0001-test.md").expect("reparse");
             prop_assert_eq!(parsed.title, title);
             prop_assert_eq!(parsed.frontmatter.status, AdrStatus::Accepted);

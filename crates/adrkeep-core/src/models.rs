@@ -61,6 +61,8 @@ pub enum FormatVersion {
     V1Madr2,
     /// Modern YAML frontmatter (`--- ... ---`) followed by Markdown headings.
     V2Frontmatter,
+    /// Nygard records as `adr-tools` writes them (`## Status` section). Read, never written.
+    Nygard,
 }
 
 /// Filename numbering scheme applied when creating new proposals.
@@ -98,6 +100,8 @@ pub enum ConfigSource {
     Pyproject,
     /// Legacy `.adr` or `.git/config` INI section.
     LegacyIni,
+    /// `adr-tools` `.adr-dir` file, or its `doc/adr` default.
+    AdrDir,
     /// Built-in fallback defaults.
     Default,
 }
@@ -743,6 +747,10 @@ const SURFACE_TIERS: &[(&str, SupportTier)] = &[
     ("the pre-commit hooks", SupportTier::Supported),
     (
         "the `madr-2`, `madr-3`, `madr-4` and `madr-4-minimal` archetypes",
+        SupportTier::Experimental,
+    ),
+    (
+        "reading Nygard (`adr-tools`) records",
         SupportTier::Experimental,
     ),
     ("`init --agents`", SupportTier::Experimental),

@@ -10,7 +10,7 @@ use crate::models::{AdrFrontmatter, AdrLink, AdrRecord, AdrStatus, FormatVersion
 
 use super::lines::{is_valid_iso_date, parse_filename_identity, sha256_hex};
 use super::markdown::parse_markdown_body;
-use super::ParseError;
+use super::{nygard, ParseError};
 
 #[derive(Default)]
 struct MadrBullets {
@@ -132,11 +132,16 @@ pub(crate) fn parse_status_value(
     Ok((status, superseded_by, deprecation_reason))
 }
 
-/// Parses a legacy Format v1 (MADR 2.1.2) ADR string into a normalized [`AdrRecord`].
+/// Parses an ADR without frontmatter into a normalized [`AdrRecord`]: Format v1 (MADR 2.1.2), or
+/// Nygard when the status is a section instead of a bullet.
 pub fn parse_v1_record(content: &str, file_path: &str) -> Result<AdrRecord, ParseError> {
     let md = parse_markdown_body(content, file_path, 0)?;
     let first_section_line = md.sections.first().map(|s| s.line_start);
     let bullets = collect_madr_bullets(content, md.title_line, first_section_line);
+
+    if bullets.status.is_none() && nygard::has_status_section(&md) {
+        return nygard::parse_nygard_record(content, md, file_path);
+    }
 
     let (status_line, raw_status) = bullets.status.ok_or_else(|| {
         ParseError::adr003(
