@@ -8,6 +8,7 @@
 //! template, audit, context, or stdio MCP handlers.
 
 mod commands_audit;
+mod commands_compat;
 mod commands_context;
 mod commands_lifecycle;
 mod commands_release;
@@ -29,11 +30,12 @@ use adrkeep_core::text::terminal_safe;
 use clap::{Parser, Subcommand};
 
 use commands_audit::{run_audit_cmd, run_templates_list, run_templates_show, AuditCliFlags};
+use commands_compat::{run_helper, run_legacy_config, LegacyInitArgs};
 use commands_context::run_context;
 use commands_lifecycle::{
-    emit_config_error, emit_diagnostics, print_json_envelope, run_commit, run_deprecate,
-    run_helper, run_index, run_init, run_migrate, run_propose, run_supersede, run_sync,
-    run_transition, CmdContext, GitOpts, GitStageCommitArgs, ProposeMetaArgs,
+    emit_config_error, emit_diagnostics, print_json_envelope, run_commit, run_deprecate, run_index,
+    run_init, run_migrate, run_propose, run_supersede, run_sync, run_transition, CmdContext,
+    GitOpts, GitStageCommitArgs, ProposeMetaArgs,
 };
 use commands_release::{run_release, ReleaseAction};
 
@@ -108,6 +110,12 @@ enum Commands {
     Config {
         /// Optional subcommand (list|get|set) or legacy pyadr `<key> [<value>]`
         args: Vec<String>,
+        /// List every setting (pyadr)
+        #[arg(long, short = 'l')]
+        list: bool,
+        /// Remove KEY from the legacy `.adr` file (pyadr and git-adr only)
+        #[arg(long, short = 'u', conflicts_with = "list")]
+        unset: bool,
     },
 
     /// Parse and inspect a single ADR record by numeric ID, slug, or file path
@@ -149,6 +157,8 @@ enum Commands {
         /// ADR template (archetype) to record as `default_archetype`; see `adrkeep templates list`
         #[arg(long)]
         template: Option<String>,
+        #[command(flatten)]
+        legacy: LegacyInitArgs,
     },
 
     /// Propose a new ADR draft (XXXX-slug.md or sequential NNNN-slug.md)
@@ -175,6 +185,9 @@ enum Commands {
     Accept {
         /// Numeric ID, stem, or path (auto-resolves sole proposed ADR if omitted)
         target: Option<String>,
+        /// Regenerate index.md after the change (pyadr)
+        #[arg(long, short = 't')]
+        toc: bool,
         #[command(flatten)]
         git: GitStageCommitArgs,
     },
@@ -183,6 +196,9 @@ enum Commands {
     Reject {
         /// Numeric ID, stem, or path (auto-resolves sole proposed ADR if omitted)
         target: Option<String>,
+        /// Regenerate index.md after the change (pyadr)
+        #[arg(long, short = 't')]
+        toc: bool,
         #[command(flatten)]
         git: GitStageCommitArgs,
     },
@@ -258,6 +274,9 @@ enum Commands {
         /// Fail on proposed / XXXX- draft ADRs (ADR006)
         #[arg(long)]
         pre_merge: bool,
+        /// Add the ADR006 draft check to any mode, such as `pyadr check-adr-repo --no-proposed`
+        #[arg(long, short = 'p')]
+        no_proposed: bool,
         /// Auto-fix ADR002 filename-slug drift before auditing
         #[arg(long)]
         fix: bool,
@@ -290,7 +309,8 @@ enum Commands {
 
     /// Stage and commit ADR files with a standardized git-adr commit message
     Commit {
-        /// ADR action label (e.g. propose, accept, supersede)
+        /// ADR action label (e.g. propose, accept, supersede), or the ADR file itself when it is
+        /// the only argument (git-adr)
         action: String,
         /// ADR file paths to stage and commit
         paths: Vec<PathBuf>,
@@ -299,7 +319,8 @@ enum Commands {
         message: Option<String>,
     },
 
-    /// Legacy pyadr/git-adr helper utilities (title-slug, title-lowercase, sync-filename)
+    /// Legacy pyadr/git-adr helper utilities (slug, lowercase, sync-filename,
+    /// commit-message and branch-title take an ADR file; title-slug and title-lowercase take text)
     Helper {
         /// Helper name and its words; global options anywhere are parsed as options
         /// (put a leading-hyphen word after `--`)
@@ -444,7 +465,7 @@ fn run_schema(name: &str, json_mode: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn print_config_summary(cfg: &ResolvedConfig, json_mode: bool) -> ExitCode {
+pub(crate) fn print_config_summary(cfg: &ResolvedConfig, json_mode: bool) -> ExitCode {
     let summary = cfg.to_summary();
     if json_mode {
         print_json_envelope(&CliEnvelope::success("config", summary));
@@ -462,7 +483,7 @@ fn print_config_summary(cfg: &ResolvedConfig, json_mode: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn emit_config_get(cfg: &ResolvedConfig, key: &str, json_mode: bool) -> ExitCode {
+pub(crate) fn emit_config_get(cfg: &ResolvedConfig, key: &str, json_mode: bool) -> ExitCode {
     match cfg.get_value(key) {
         Ok(val) => {
             if json_mode {
@@ -479,7 +500,7 @@ fn emit_config_get(cfg: &ResolvedConfig, key: &str, json_mode: bool) -> ExitCode
     }
 }
 
-fn emit_config_usage(message: &str, json_mode: bool) -> ExitCode {
+pub(crate) fn emit_config_usage(message: &str, json_mode: bool) -> ExitCode {
     emit_diagnostics(
         "config",
         2,
@@ -492,7 +513,7 @@ fn emit_config_usage(message: &str, json_mode: bool) -> ExitCode {
             line_end: None,
             message: message.to_string(),
             remediation_hint: Some(
-                "Use `adrkeep config [list | get <key> | set <key> <value>]` or `pyadr config [<key> [<value>]]`."
+                "Use `adrkeep config [list | get <key> | set <key> <value>]` or `pyadr config [--list | --unset <key> | <key> [<value>]]`."
                     .to_string(),
             ),
         }],
@@ -500,13 +521,31 @@ fn emit_config_usage(message: &str, json_mode: bool) -> ExitCode {
 }
 
 fn run_config_cmd(
-    repo_root: &Path,
-    cfg: &ResolvedConfig,
+    ctx: CmdContext<'_>,
     records_dir_cli: Option<&str>,
-    persona: InvocationPersona,
     args: &[String],
-    json_mode: bool,
+    list: bool,
+    unset: bool,
 ) -> ExitCode {
+    let CmdContext {
+        repo_root,
+        cfg,
+        persona,
+        json_mode,
+    } = ctx;
+    let is_subcommand = matches!(
+        args.first().map(String::as_str),
+        Some("get" | "set" | "list")
+    );
+    if persona != InvocationPersona::Adrkeep && !is_subcommand && (list || !args.is_empty()) {
+        return run_legacy_config(ctx, records_dir_cli, args, list, unset);
+    }
+    if unset {
+        return emit_config_usage(
+            "`--unset` edits the legacy `.adr` file and needs a key; run it as `pyadr config --unset <key>`.",
+            json_mode,
+        );
+    }
     if args.is_empty() || (args.len() == 1 && args[0] == "list") {
         return print_config_summary(cfg, json_mode);
     }
@@ -536,23 +575,6 @@ fn run_config_cmd(
             return emit_config_usage("Usage: `adrkeep config list`.", json_mode);
         }
         _ => {}
-    }
-
-    if persona == InvocationPersona::Pyadr {
-        if args.len() == 1 {
-            return emit_config_get(cfg, &args[0], json_mode);
-        }
-        if args.len() == 2 {
-            match ResolvedConfig::set_config_value(repo_root, &args[0], &args[1], true) {
-                Ok(mut updated) => {
-                    if let Err(err) = updated.apply_cli_overrides(records_dir_cli) {
-                        return emit_config_error("config", json_mode, &err);
-                    }
-                    return print_config_summary(&updated, json_mode);
-                }
-                Err(err) => return emit_config_error("config", json_mode, &err),
-            }
-        }
     }
 
     emit_config_usage(
@@ -812,14 +834,9 @@ fn main() -> ExitCode {
 
     match cli.command {
         Commands::Capabilities => run_capabilities(&cfg, persona, non_interactive, cli.json),
-        Commands::Config { args } => run_config_cmd(
-            &repo_root,
-            &cfg,
-            cli.records_dir.as_deref(),
-            persona,
-            &args,
-            cli.json,
-        ),
+        Commands::Config { args, list, unset } => {
+            run_config_cmd(ctx, cli.records_dir.as_deref(), &args, list, unset)
+        }
         Commands::Inspect { target, impact } => {
             run_inspect(&repo_root, &cfg, &target, impact, cli.json)
         }
@@ -833,7 +850,15 @@ fn main() -> ExitCode {
             agents,
             mcp,
             template,
-        } => run_init(ctx, format.as_deref(), agents, mcp, template.as_deref()),
+            legacy,
+        } => run_init(
+            ctx,
+            format.as_deref(),
+            agents,
+            mcp,
+            template.as_deref(),
+            legacy,
+        ),
         Commands::Propose {
             title,
             from_json,
@@ -849,11 +874,11 @@ fn main() -> ExitCode {
             };
             run_propose(ctx, &title, from_json.as_deref(), meta, opts)
         }
-        Commands::Accept { target, git } => {
-            run_transition(ctx, target.as_deref(), AdrStatus::Accepted, git.into())
+        Commands::Accept { target, toc, git } => {
+            run_transition(ctx, target.as_deref(), AdrStatus::Accepted, toc, git.into())
         }
-        Commands::Reject { target, git } => {
-            run_transition(ctx, target.as_deref(), AdrStatus::Rejected, git.into())
+        Commands::Reject { target, toc, git } => {
+            run_transition(ctx, target.as_deref(), AdrStatus::Rejected, toc, git.into())
         }
         Commands::Deprecate {
             target,
@@ -879,6 +904,7 @@ fn main() -> ExitCode {
         Commands::Audit {
             compat_pyadr,
             pre_merge,
+            no_proposed,
             fix,
             deny_warnings,
             format,
@@ -889,6 +915,7 @@ fn main() -> ExitCode {
             AuditCliFlags {
                 compat_pyadr,
                 pre_merge,
+                no_proposed,
                 fix,
                 deny_warnings,
                 format: &format,
@@ -901,6 +928,7 @@ fn main() -> ExitCode {
             AuditCliFlags {
                 compat_pyadr: false,
                 pre_merge: true,
+                no_proposed: false,
                 fix: false,
                 deny_warnings: false,
                 format: "text",

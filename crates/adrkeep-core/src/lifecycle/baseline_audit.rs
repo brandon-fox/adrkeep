@@ -25,9 +25,7 @@ pub fn run_baseline_audit(
         cfg,
         &AuditOptions {
             mode,
-            fix: false,
-            today: None,
-            base: None,
+            ..AuditOptions::default()
         },
     )?;
 

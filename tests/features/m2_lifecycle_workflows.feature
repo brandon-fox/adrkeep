@@ -46,7 +46,7 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
     When I invoke the binary as "git-adr" with args "accept --commit"
     Then the command exits with code 0
     And file "docs/adr/0001-use-chacha20.md" exists
-    And git latest commit subject contains "accept 0001"
+    And git latest commit subject contains "docs(adr): [accepted] 0001-use-chacha20"
 
   Scenario: pyadr helper title-slug and adrkeep migrate convert legacy MADR 2.1.2 records
     Given an isolated repository directory with file "docs/adr/0001-cafe-api.md" containing:

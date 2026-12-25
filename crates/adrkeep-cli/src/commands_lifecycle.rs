@@ -1,5 +1,5 @@
 //! CLI handlers for ADR lifecycle commands (`init`, `propose`, `accept`, `reject`,
-//! `deprecate`, `supersede`, `index`, `sync`, `migrate`, `commit`, `helper`).
+//! `deprecate`, `supersede`, `index`, `sync`, `migrate`, `commit`).
 //!
 //! Coordinates `adrkeep-core` mutations with `git-adr` persona automation
 //! (branch creation, staging, and standardized commits) and uniform `--json`
@@ -13,8 +13,7 @@ use adrkeep_core::config::ResolvedConfig;
 use adrkeep_core::git::{GitClient, GitError};
 use adrkeep_core::lifecycle::{
     build_index_report, deprecate_adr, init_repo, migrate_records, propose_adr, supersede_adr,
-    sync_filenames, sync_filenames_for, transition_proposed, validate_proposal, DraftInput,
-    LifecycleError,
+    sync_filenames, transition_proposed, validate_proposal, DraftInput, LifecycleError,
 };
 use adrkeep_core::models::{
     AdrStatus, AuditSeverity, CliEnvelope, Diagnostic, FormatVersion, InvocationPersona,
@@ -24,6 +23,10 @@ use adrkeep_core::slug::slugify;
 use adrkeep_core::templates::resolve_archetype;
 use adrkeep_core::text::terminal_safe;
 use clap::Args;
+
+use crate::commands_compat::{
+    commit_new_repository, prepare_legacy_init, pyadr_commit_message, LegacyInitArgs,
+};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CmdContext<'a> {
@@ -42,7 +45,7 @@ pub(crate) struct GitStageCommitArgs {
     #[arg(long)]
     pub(crate) no_stage: bool,
     /// Create a standardized git commit for the ADR change
-    #[arg(long)]
+    #[arg(long, short = 'c')]
     pub(crate) commit: bool,
 }
 
@@ -126,7 +129,7 @@ pub(crate) fn emit_config_error(
     )
 }
 
-fn emit_lifecycle_result(
+pub(crate) fn emit_lifecycle_result(
     command: &str,
     json_mode: bool,
     result: Result<LifecycleReport, LifecycleError>,
@@ -176,7 +179,7 @@ fn ensure_explicit_git_repo(ctx: CmdContext<'_>, opts: GitOpts) -> Result<bool, 
     Ok(inside)
 }
 
-fn finish_git_lifecycle(
+pub(crate) fn finish_git_lifecycle(
     ctx: CmdContext<'_>,
     command: &str,
     opts: GitOpts,
@@ -236,6 +239,9 @@ fn apply_git_workflow(
 
     if opts.commit {
         let subject = match report.primary_record {
+            Some(ref rec) if ctx.persona == InvocationPersona::GitAdr => {
+                pyadr_commit_message(ctx.cfg, rec)
+            }
             Some(ref rec) => {
                 let id = rec.numeric_id.as_deref().unwrap_or("XXXX");
                 format!("docs(adr): {} {id} {}", report.action, rec.title)
@@ -256,6 +262,7 @@ pub(crate) fn run_init(
     agents: bool,
     mcp: bool,
     template: Option<&str>,
+    legacy: LegacyInitArgs,
 ) -> ExitCode {
     let mut chosen_cfg = ctx.cfg.clone();
     let format = match format_flag {
@@ -297,6 +304,17 @@ pub(crate) fn run_init(
             return code;
         }
     }
+    if let Err(err) = prepare_legacy_init(ctx, legacy) {
+        return emit_lifecycle_result("init", ctx.json_mode, Err(err));
+    }
+    if legacy.adr_only_repo {
+        if let Err(err) =
+            ResolvedConfig::set_config_value(ctx.repo_root, "adr-only-repo", "true", true)
+        {
+            return emit_config_error("init", ctx.json_mode, &err);
+        }
+        chosen_cfg.adr_only_repo = true;
+    }
     let mut result = init_repo(
         ctx.repo_root,
         &chosen_cfg,
@@ -315,6 +333,9 @@ pub(crate) fn run_init(
                     );
                 }
                 rep.git_branch = Some(ctx.cfg.base_branch.clone());
+            }
+            if let Err(err) = commit_new_repository(&git, &chosen_cfg, rep, legacy.force) {
+                return emit_lifecycle_result("init", ctx.json_mode, Err(err));
             }
         }
     }
@@ -535,6 +556,7 @@ pub(crate) fn run_transition(
     ctx: CmdContext<'_>,
     target: Option<&str>,
     status: AdrStatus,
+    toc: bool,
     opts: GitOpts,
 ) -> ExitCode {
     let cmd = if status == AdrStatus::Accepted {
@@ -545,7 +567,15 @@ pub(crate) fn run_transition(
     if let Err(err) = ensure_explicit_git_repo(ctx, opts) {
         return emit_lifecycle_result(cmd, ctx.json_mode, Err(err));
     }
-    let result = transition_proposed(ctx.repo_root, ctx.cfg, target, status);
+    let result =
+        transition_proposed(ctx.repo_root, ctx.cfg, target, status).and_then(|mut report| {
+            if toc {
+                let index = build_index_report(ctx.repo_root, ctx.cfg, false)?;
+                report.affected_files.extend(index.affected_files);
+                report.index_path = index.index_path;
+            }
+            Ok(report)
+        });
     finish_git_lifecycle(ctx, cmd, opts, None, result)
 }
 
@@ -615,13 +645,21 @@ pub(crate) fn run_commit(
     paths: &[PathBuf],
     message: Option<&str>,
 ) -> ExitCode {
+    // `git-adr commit <file>`: the only argument is the ADR, and it names its own message.
+    if paths.is_empty() && message.is_none() && ctx.repo_root.join(action).is_file() {
+        let subject = match crate::commands_compat::pyadr_record(ctx, action) {
+            Ok(rec) => pyadr_commit_message(ctx.cfg, &rec),
+            Err(err) => return emit_lifecycle_result("commit", ctx.json_mode, Err(err)),
+        };
+        return run_commit(ctx, "", &[PathBuf::from(action)], Some(&subject));
+    }
     if paths.is_empty() {
         return emit_lifecycle_result(
             "commit",
             ctx.json_mode,
             Err(LifecycleError::InvalidInput {
                 message: "Missing file paths for `commit`.".to_string(),
-                hint: "Provide one or more ADR file paths: `adrkeep commit <action> <path>...`."
+                hint: "Provide one or more ADR file paths: `adrkeep commit <action> <path>...`, or `git-adr commit <path>`."
                     .to_string(),
             }),
         );
@@ -651,75 +689,6 @@ pub(crate) fn run_commit(
         })
     })();
     emit_lifecycle_result("commit", ctx.json_mode, result)
-}
-
-pub(crate) fn run_helper(ctx: CmdContext<'_>, args: &[String]) -> ExitCode {
-    let Some(sub) = args.first().map(String::as_str) else {
-        return emit_lifecycle_result(
-            "helper",
-            ctx.json_mode,
-            Err(LifecycleError::InvalidInput {
-                message: "Missing helper subcommand.".to_string(),
-                hint: "Use one of: title-slug, title-lowercase, sync-filename.".to_string(),
-            }),
-        );
-    };
-
-    if sub == "sync-filename" {
-        let target = args.get(1).map(String::as_str);
-        let res = sync_filenames_for(ctx.repo_root, ctx.cfg, target);
-        return finish_git_lifecycle(
-            ctx,
-            "helper",
-            GitOpts {
-                branch: false,
-                no_branch: true,
-                stage: false,
-                no_stage: false,
-                commit: false,
-            },
-            None,
-            res,
-        );
-    }
-
-    let text = args[1..].join(" ");
-    let out = match sub {
-        "title-slug" => slugify(&text),
-        "title-lowercase" => text.trim().to_lowercase(),
-        other => {
-            return emit_lifecycle_result(
-                "helper",
-                ctx.json_mode,
-                Err(LifecycleError::InvalidInput {
-                    message: format!("Unknown helper subcommand '{other}'."),
-                    hint: "Supported: title-slug, title-lowercase, sync-filename.".to_string(),
-                }),
-            );
-        }
-    };
-
-    if ctx.json_mode {
-        emit_lifecycle_result(
-            "helper",
-            true,
-            Ok(LifecycleReport {
-                action: "helper".to_string(),
-                records_dir: ctx.cfg.records_dir.clone(),
-                affected_files: Vec::new(),
-                removed_files: Vec::new(),
-                primary_record: None,
-                secondary_record: None,
-                index_path: None,
-                git_branch: None,
-                git_commit: None,
-                output: Some(out),
-            }),
-        )
-    } else {
-        println!("{out}");
-        ExitCode::SUCCESS
-    }
 }
 
 pub(crate) fn run_index(ctx: CmdContext<'_>, include_mermaid: bool) -> ExitCode {

@@ -129,6 +129,9 @@ pub struct ResolvedConfig {
     /// `true` when `base_branch` came from a config file, git config or the environment
     /// rather than the built-in default.
     pub base_branch_explicit: bool,
+    /// pyadr's `[git] adr-only-repo`: the repository holds only ADRs, so `git-adr` commit
+    /// messages use `feat(adr):` instead of `docs(adr):`.
+    pub adr_only_repo: bool,
 }
 
 impl ResolvedConfig {
@@ -185,6 +188,7 @@ impl ResolvedConfig {
             scan_code_refs: true,
             base_branch: "main".to_string(),
             base_branch_explicit: false,
+            adr_only_repo: false,
         };
 
         // 5. Lowest-tier `.git/config` INI used by `git-adr` (parsed directly so config
@@ -290,11 +294,25 @@ impl ResolvedConfig {
             "enforce_strict_after_date" | "strict_after_date" => Ok(self.strict_after_date.clone()),
             "max_proposed_age_days" => Ok(Some(self.max_proposed_age_days.to_string())),
             "scan_code_refs" => Ok(Some(self.scan_code_refs.to_string())),
+            "adr_only_repo" => Ok(Some(self.adr_only_repo.to_string())),
             _ => Err(ConfigError::InvalidValue {
                 key: key.to_string(),
                 value: "unknown configuration key".to_string(),
             }),
         }
+    }
+
+    /// Removes a setting from the legacy `.adr` INI (`pyadr config --unset`), so its default
+    /// applies again. A key that is not set is left alone, as pyadr does.
+    pub fn unset_legacy_config_value(repo_root: &Path, key: &str) -> Result<Self, ConfigError> {
+        let norm = key.trim().to_ascii_lowercase().replace('-', "_");
+        let (section, ini_key) =
+            legacy_ini_key(&norm).ok_or_else(|| ConfigError::InvalidValue {
+                key: key.trim().to_string(),
+                value: "unknown configuration key".to_string(),
+            })?;
+        edit_legacy_ini(repo_root, section, ini_key, None)?;
+        Self::load(repo_root, &BTreeMap::new())
     }
 
     pub fn set_config_value(
@@ -311,57 +329,20 @@ impl ResolvedConfig {
         }
 
         if legacy_ini {
-            let ini_path = repo_root.join(".adr");
-            let ini_key = match norm.as_str() {
-                "records_dir" => {
-                    if trimmed_val.is_empty() {
-                        return Err(ConfigError::InvalidValue {
-                            key: trimmed_key.to_string(),
-                            value: value.to_string(),
-                        });
-                    }
-                    "records-dir"
-                }
-                "base_branch" | "target_branch" => {
-                    if trimmed_val.is_empty() {
-                        return Err(ConfigError::InvalidValue {
-                            key: trimmed_key.to_string(),
-                            value: value.to_string(),
-                        });
-                    }
-                    "base-branch"
-                }
-                "id_strategy" => {
-                    if IdStrategy::parse(trimmed_val).is_none() {
-                        return Err(ConfigError::InvalidValue {
-                            key: trimmed_key.to_string(),
-                            value: value.to_string(),
-                        });
-                    }
-                    "id-strategy"
-                }
-                _ => {
-                    return Err(ConfigError::InvalidValue {
-                        key: trimmed_key.to_string(),
-                        value: value.to_string(),
-                    })
-                }
+            let invalid = || ConfigError::InvalidValue {
+                key: trimmed_key.to_string(),
+                value: value.to_string(),
             };
-            let existing = if ini_path.is_file() {
-                fs::read_to_string(&ini_path).map_err(|source| ConfigError::Io {
-                    path: ini_path.display().to_string(),
-                    source,
-                })?
-            } else {
-                String::new()
+            let (section, ini_key) = legacy_ini_key(&norm).ok_or_else(invalid)?;
+            let accepted = match ini_key {
+                "id-strategy" => IdStrategy::parse(trimmed_val).is_some(),
+                "adr-only-repo" => parse_ini_bool(trimmed_val).is_some(),
+                _ => !trimmed_val.is_empty(),
             };
-            let updated = update_legacy_ini_text(&existing, ini_key, trimmed_val);
-            crate::parser::writer::atomic_write_str(&ini_path, &updated).map_err(|source| {
-                ConfigError::Io {
-                    path: ini_path.display().to_string(),
-                    source,
-                }
-            })?;
+            if !accepted {
+                return Err(invalid());
+            }
+            edit_legacy_ini(repo_root, section, ini_key, Some(trimmed_val))?;
             return Self::load(repo_root, &BTreeMap::new());
         }
 
@@ -497,50 +478,93 @@ impl ResolvedConfig {
     }
 }
 
-fn update_legacy_ini_text(existing: &str, key: &str, value: &str) -> String {
-    let mut lines: Vec<String> = existing.lines().map(ToString::to_string).collect();
-    let mut in_adr = false;
-    let mut adr_header_idx = None;
-    let mut adr_end_idx = None;
-    let mut replaced = false;
+/// The `.adr` section and spelling of a normalized setting name, `None` when `.adr` has no such
+/// setting.
+fn legacy_ini_key(norm: &str) -> Option<(&'static str, &'static str)> {
+    match norm {
+        "records_dir" => Some(("adr", "records-dir")),
+        "base_branch" | "target_branch" => Some(("adr", "base-branch")),
+        "id_strategy" => Some(("adr", "id-strategy")),
+        "adr_only_repo" => Some(("git", "adr-only-repo")),
+        _ => None,
+    }
+}
 
-    for (idx, line) in lines.iter_mut().enumerate() {
+/// Python `configparser.getboolean` spellings, which pyadr accepts for `adr-only-repo`.
+fn parse_ini_bool(raw: &str) -> Option<bool> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "1" | "yes" | "true" | "on" => Some(true),
+        "0" | "no" | "false" | "off" => Some(false),
+        _ => None,
+    }
+}
+
+/// Sets (`Some`) or removes (`None`) one entry of the legacy `.adr` INI file on disk.
+fn edit_legacy_ini(
+    repo_root: &Path,
+    section: &str,
+    key: &str,
+    value: Option<&str>,
+) -> Result<(), ConfigError> {
+    let ini_path = repo_root.join(".adr");
+    let io_error = |source| ConfigError::Io {
+        path: ini_path.display().to_string(),
+        source,
+    };
+    let existing = if ini_path.is_file() {
+        fs::read_to_string(&ini_path).map_err(io_error)?
+    } else if value.is_none() {
+        return Ok(());
+    } else {
+        String::new()
+    };
+    let updated = update_legacy_ini_text(&existing, section, key, value);
+    crate::parser::writer::atomic_write_str(&ini_path, &updated).map_err(io_error)
+}
+
+fn update_legacy_ini_text(existing: &str, section: &str, key: &str, value: Option<&str>) -> String {
+    let mut lines: Vec<String> = existing.lines().map(ToString::to_string).collect();
+    let mut in_section = false;
+    let mut entry_idx = None;
+    // Where a new entry goes: the end of the section.
+    let mut section_end = None;
+
+    for (idx, line) in lines.iter().enumerate() {
         let trimmed = line.trim();
         if trimmed.starts_with('[') && trimmed.ends_with(']') {
-            if in_adr && adr_end_idx.is_none() {
-                adr_end_idx = Some(idx);
-            }
-            let sec = trimmed[1..trimmed.len() - 1].trim().to_ascii_lowercase();
-            in_adr = sec == "adr";
-            if in_adr {
-                adr_header_idx = Some(idx);
-            }
-            continue;
+            in_section = trimmed[1..trimmed.len() - 1]
+                .trim()
+                .eq_ignore_ascii_case(section);
+        } else if in_section
+            && trimmed
+                .split_once('=')
+                .is_some_and(|(k, _)| k.trim().to_ascii_lowercase().replace('_', "-") == key)
+        {
+            entry_idx = Some(idx);
+            break;
         }
-        if in_adr {
-            if let Some((k, _)) = trimmed.split_once('=') {
-                let k_norm = k.trim().to_ascii_lowercase().replace('_', "-");
-                if k_norm == key {
-                    *line = format!("{key} = {value}");
-                    replaced = true;
-                    break;
-                }
-            }
+        if in_section {
+            section_end = Some(idx + 1);
         }
     }
 
-    if !replaced {
-        let entry = format!("{key} = {value}");
-        if let Some(hdr) = adr_header_idx {
-            let insert_at = adr_end_idx.unwrap_or(lines.len());
-            let pos = if insert_at <= hdr { hdr + 1 } else { insert_at };
-            lines.insert(pos, entry);
-        } else {
-            if !lines.is_empty() && !lines.last().unwrap_or(&String::new()).is_empty() {
-                lines.push(String::new());
+    match (entry_idx, value) {
+        (Some(idx), Some(value)) => lines[idx] = format!("{key} = {value}"),
+        (Some(idx), None) => {
+            lines.remove(idx);
+        }
+        (None, None) => {}
+        (None, Some(value)) => {
+            let entry = format!("{key} = {value}");
+            if let Some(end) = section_end {
+                lines.insert(end, entry);
+            } else {
+                if lines.last().is_some_and(|last| !last.is_empty()) {
+                    lines.push(String::new());
+                }
+                lines.push(format!("[{section}]"));
+                lines.push(entry);
             }
-            lines.push("[adr]".to_string());
-            lines.push(entry);
         }
     }
 
@@ -679,6 +703,16 @@ fn apply_legacy_ini(cfg: &mut ResolvedConfig, raw: &str) -> Result<bool, ConfigE
         if trimmed.starts_with('[') && trimmed.ends_with(']') {
             current_section = trimmed[1..trimmed.len() - 1].trim().to_ascii_lowercase();
             continue;
+        }
+        if current_section == "git" {
+            if let Some(("adr-only-repo" | "adr_only_repo", v)) =
+                trimmed.split_once('=').map(|(k, v)| (k.trim(), v))
+            {
+                cfg.adr_only_repo = parse_ini_bool(v).ok_or_else(|| ConfigError::InvalidValue {
+                    key: "adr-only-repo".to_string(),
+                    value: v.trim().to_string(),
+                })?;
+            }
         }
         if current_section == "adr" || current_section == "git-adr" {
             if let Some((k, v)) = trimmed.split_once('=') {
@@ -1167,17 +1201,48 @@ mod value_tests {
     }
 
     #[test]
+    fn legacy_ini_settings_live_in_their_own_sections_and_can_be_unset() {
+        let dir = TempDir::new().expect("tempdir");
+        let root = dir.path();
+        let set = |key, value| ResolvedConfig::set_config_value(root, key, value, true);
+        let text = || fs::read_to_string(root.join(".adr")).expect("read .adr");
+
+        assert!(ResolvedConfig::unset_legacy_config_value(root, "records-dir").is_ok());
+        assert!(
+            !root.join(".adr").exists(),
+            "nothing to unset, nothing written"
+        );
+
+        set("records-dir", "doc/decisions").expect("records-dir");
+        assert!(set("adr-only-repo", "Yes").expect("bool").adr_only_repo);
+        assert_eq!(
+            text(),
+            "[adr]\nrecords-dir = doc/decisions\n\n[git]\nadr-only-repo = Yes\n"
+        );
+        assert!(set("adr-only-repo", "maybe").is_err());
+
+        let cfg = ResolvedConfig::unset_legacy_config_value(root, "adr_only_repo").expect("unset");
+        assert!(!cfg.adr_only_repo);
+        assert_eq!(cfg.records_dir, "doc/decisions");
+        assert_eq!(text(), "[adr]\nrecords-dir = doc/decisions\n\n[git]\n");
+        assert!(ResolvedConfig::unset_legacy_config_value(root, "nope").is_err());
+
+        fs::write(root.join(".adr"), "[git]\nadr-only-repo = maybe\n").expect("write");
+        assert!(load(root).is_err());
+    }
+
+    #[test]
     fn update_legacy_ini_text_appends_section_or_entry() {
         assert_eq!(
-            update_legacy_ini_text("[x]\na = 1", "records-dir", "d"),
+            update_legacy_ini_text("[x]\na = 1", "adr", "records-dir", Some("d")),
             "[x]\na = 1\n\n[adr]\nrecords-dir = d\n"
         );
         assert_eq!(
-            update_legacy_ini_text("", "records-dir", "d"),
+            update_legacy_ini_text("", "adr", "records-dir", Some("d")),
             "[adr]\nrecords-dir = d\n"
         );
         assert_eq!(
-            update_legacy_ini_text("[adr]\n", "base-branch", "b"),
+            update_legacy_ini_text("[adr]\n", "adr", "base-branch", Some("b")),
             "[adr]\nbase-branch = b\n"
         );
     }

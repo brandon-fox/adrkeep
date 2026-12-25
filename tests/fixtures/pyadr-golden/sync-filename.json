@@ -1,0 +1,63 @@
+[
+  {
+    "command": "pyadr new Use Kafka",
+    "ok": true,
+    "files": {
+      ".adr": "[adr]\nrecords-dir = doc/decisions\n",
+      "doc/decisions/0000-record-architecture-decisions.md": "# Record architecture decisions\n\n* Status: accepted\n* Date: <date>\n\n## Context\n\nWe need a lightweight, reviewable record of the architectural decisions made in this repository.\n\n## Decision\n\nWe will keep Architecture Decision Records as Markdown files under `doc/decisions`.\n\n## Consequences\n\n* Status: of a decision is visible in code review.\n* Every significant change links to the decision that motivated it.\n",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md": "# Use Markdown Architectural Decision Records\n\nThis record follows the MADR 2.1.2 layout, with a short note before the metadata.\n\n* Status: accepted\n* Deciders: Platform Team\n* Date: <date>\n\n## Context and Problem Statement\n\nWhich format and structure should our decision records follow?\n\n## Considered Options\n\n* MADR 2.1.2\n* Michael Nygard's template\n* Formless\n\n## Decision Outcome\n\nChosen option: \"MADR 2.1.2\", because it is lean and fits code review.\n\n```markdown\n* Status: example inside a code fence\n```\n",
+      "doc/decisions/XXXX-use-kafka.md": "# Use Kafka\n\n* Status: proposed\n* Deciders: [list everyone involved in the decision] <!-- optional -->\n* Date: <date>\n\nTechnical Story: [description | ticket/issue URL] <!-- optional -->\n\n## Context and Problem Statement\n\n[Describe the context and problem statement, e.g., in free form using two to three sentences. You may want to articulate the problem in form of a question.]\n\n## Decision Drivers <!-- optional -->\n\n* [driver 1, e.g., a force, facing concern, ...]\n* [driver 2, e.g., a force, facing concern, ...]\n* ... <!-- numbers of drivers can vary -->\n\n## Considered Options\n\n* [option 1]\n* [option 2]\n* [option 3]\n* ... <!-- numbers of options can vary -->\n\n## Decision Outcome\n\nChosen option: \"[option 1]\", because [justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force force | ... | comes out best (see below)].\n\n### Positive Consequences <!-- optional -->\n\n* [e.g., improvement of quality attribute satisfaction, follow-up decisions required, ...]\n* ...\n\n### Negative Consequences <!-- optional -->\n\n* [e.g., compromising quality attribute, follow-up decisions required, ...]\n* ...\n\n## Pros and Cons of the Options <!-- optional -->\n\n### [option 1]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 2]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 3]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n## Links <!-- optional -->\n\n* [Link type] [Link to ADR] <!-- example: Refined by [ADR-0005](0005-example.md) -->\n* ... <!-- numbers of links can vary -->\n",
+      "doc/decisions/template.md": "# [short title of solved problem and solution]\n\n* Status: [proposed | rejected | accepted | deprecated | ... | superseded by [ADR-0005](0005-example.md)] <!-- optional -->\n* Deciders: [list everyone involved in the decision] <!-- optional -->\n* Date: <date>\n\n## Context and Problem Statement\n\n[Describe the context and problem statement.]\n\n## Considered Options\n\n* [option 1]\n\n## Decision Outcome\n\nChosen option: \"[option 1]\", because [justification].\n"
+    },
+    "branch": "main",
+    "commit": "fixture",
+    "committed": [
+      ".adr",
+      "doc/decisions/0000-record-architecture-decisions.md",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md",
+      "doc/decisions/template.md"
+    ]
+  },
+  {
+    "command": "pyadr helper sync-filename doc/decisions/XXXX-use-kafka.md",
+    "ok": true,
+    "files": {
+      "doc/decisions/XXXX-use-redpanda.md": "# Use Redpanda\n\n* Status: proposed\n* Deciders: [list everyone involved in the decision] <!-- optional -->\n* Date: <date>\n\nTechnical Story: [description | ticket/issue URL] <!-- optional -->\n\n## Context and Problem Statement\n\n[Describe the context and problem statement, e.g., in free form using two to three sentences. You may want to articulate the problem in form of a question.]\n\n## Decision Drivers <!-- optional -->\n\n* [driver 1, e.g., a force, facing concern, ...]\n* [driver 2, e.g., a force, facing concern, ...]\n* ... <!-- numbers of drivers can vary -->\n\n## Considered Options\n\n* [option 1]\n* [option 2]\n* [option 3]\n* ... <!-- numbers of options can vary -->\n\n## Decision Outcome\n\nChosen option: \"[option 1]\", because [justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force force | ... | comes out best (see below)].\n\n### Positive Consequences <!-- optional -->\n\n* [e.g., improvement of quality attribute satisfaction, follow-up decisions required, ...]\n* ...\n\n### Negative Consequences <!-- optional -->\n\n* [e.g., compromising quality attribute, follow-up decisions required, ...]\n* ...\n\n## Pros and Cons of the Options <!-- optional -->\n\n### [option 1]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 2]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 3]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n## Links <!-- optional -->\n\n* [Link type] [Link to ADR] <!-- example: Refined by [ADR-0005](0005-example.md) -->\n* ... <!-- numbers of links can vary -->\n",
+      "doc/decisions/XXXX-use-kafka.md": null
+    },
+    "branch": "main",
+    "commit": "fixture",
+    "committed": [
+      ".adr",
+      "doc/decisions/0000-record-architecture-decisions.md",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md",
+      "doc/decisions/template.md"
+    ]
+  },
+  {
+    "command": "pyadr helper sync-filename doc/decisions/XXXX-use-redpanda.md",
+    "ok": true,
+    "files": {},
+    "branch": "main",
+    "commit": "fixture",
+    "committed": [
+      ".adr",
+      "doc/decisions/0000-record-architecture-decisions.md",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md",
+      "doc/decisions/template.md"
+    ]
+  },
+  {
+    "command": "pyadr accept doc/decisions/XXXX-no-such-file.md",
+    "ok": false,
+    "files": {},
+    "branch": "main",
+    "commit": "fixture",
+    "committed": [
+      ".adr",
+      "doc/decisions/0000-record-architecture-decisions.md",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md",
+      "doc/decisions/template.md"
+    ]
+  }
+]

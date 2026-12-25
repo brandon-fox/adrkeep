@@ -465,9 +465,7 @@ pub(crate) fn evaluate_context(
         cfg,
         &AuditOptions {
             mode: AuditMode::PreMerge,
-            fix: false,
-            today: None,
-            base: None,
+            ..AuditOptions::default()
         },
     ) {
         Ok(audit_report) => {

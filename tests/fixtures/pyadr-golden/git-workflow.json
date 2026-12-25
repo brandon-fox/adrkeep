@@ -1,0 +1,363 @@
+[
+  {
+    "command": "git-adr helper commit-message doc/decisions/0001-use-markdown-architectural-decision-records.md",
+    "ok": true,
+    "files": {
+      ".adr": "[adr]\nrecords-dir = doc/decisions\n",
+      "doc/decisions/0000-record-architecture-decisions.md": "# Record architecture decisions\n\n* Status: accepted\n* Date: <date>\n\n## Context\n\nWe need a lightweight, reviewable record of the architectural decisions made in this repository.\n\n## Decision\n\nWe will keep Architecture Decision Records as Markdown files under `doc/decisions`.\n\n## Consequences\n\n* Status: of a decision is visible in code review.\n* Every significant change links to the decision that motivated it.\n",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md": "# Use Markdown Architectural Decision Records\n\nThis record follows the MADR 2.1.2 layout, with a short note before the metadata.\n\n* Status: accepted\n* Deciders: Platform Team\n* Date: <date>\n\n## Context and Problem Statement\n\nWhich format and structure should our decision records follow?\n\n## Considered Options\n\n* MADR 2.1.2\n* Michael Nygard's template\n* Formless\n\n## Decision Outcome\n\nChosen option: \"MADR 2.1.2\", because it is lean and fits code review.\n\n```markdown\n* Status: example inside a code fence\n```\n",
+      "doc/decisions/template.md": "# [short title of solved problem and solution]\n\n* Status: [proposed | rejected | accepted | deprecated | ... | superseded by [ADR-0005](0005-example.md)] <!-- optional -->\n* Deciders: [list everyone involved in the decision] <!-- optional -->\n* Date: <date>\n\n## Context and Problem Statement\n\n[Describe the context and problem statement.]\n\n## Considered Options\n\n* [option 1]\n\n## Decision Outcome\n\nChosen option: \"[option 1]\", because [justification].\n"
+    },
+    "branch": "main",
+    "commit": "fixture",
+    "committed": [
+      ".adr",
+      "doc/decisions/0000-record-architecture-decisions.md",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md",
+      "doc/decisions/template.md"
+    ],
+    "stdout": [
+      "docs(adr): [accepted] 0001-use-markdown-architectural-decision-records"
+    ]
+  },
+  {
+    "command": "git-adr new Use Valkey",
+    "ok": true,
+    "files": {
+      "doc/decisions/XXXX-use-valkey.md": "# Use Valkey\n\n* Status: proposed\n* Deciders: [list everyone involved in the decision] <!-- optional -->\n* Date: <date>\n\nTechnical Story: [description | ticket/issue URL] <!-- optional -->\n\n## Context and Problem Statement\n\n[Describe the context and problem statement, e.g., in free form using two to three sentences. You may want to articulate the problem in form of a question.]\n\n## Decision Drivers <!-- optional -->\n\n* [driver 1, e.g., a force, facing concern, ...]\n* [driver 2, e.g., a force, facing concern, ...]\n* ... <!-- numbers of drivers can vary -->\n\n## Considered Options\n\n* [option 1]\n* [option 2]\n* [option 3]\n* ... <!-- numbers of options can vary -->\n\n## Decision Outcome\n\nChosen option: \"[option 1]\", because [justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force force | ... | comes out best (see below)].\n\n### Positive Consequences <!-- optional -->\n\n* [e.g., improvement of quality attribute satisfaction, follow-up decisions required, ...]\n* ...\n\n### Negative Consequences <!-- optional -->\n\n* [e.g., compromising quality attribute, follow-up decisions required, ...]\n* ...\n\n## Pros and Cons of the Options <!-- optional -->\n\n### [option 1]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 2]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 3]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n## Links <!-- optional -->\n\n* [Link type] [Link to ADR] <!-- example: Refined by [ADR-0005](0005-example.md) -->\n* ... <!-- numbers of links can vary -->\n"
+    },
+    "branch": "adr-propose-use-valkey",
+    "commit": "fixture",
+    "committed": [
+      ".adr",
+      "doc/decisions/0000-record-architecture-decisions.md",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md",
+      "doc/decisions/template.md"
+    ]
+  },
+  {
+    "command": "git-adr helper commit-message doc/decisions/XXXX-use-valkey.md",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-valkey",
+    "commit": "fixture",
+    "committed": [
+      ".adr",
+      "doc/decisions/0000-record-architecture-decisions.md",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md",
+      "doc/decisions/template.md"
+    ],
+    "stdout": [
+      "chore(adr): [proposed] XXXX-use-valkey"
+    ]
+  },
+  {
+    "command": "git-adr helper branch-title doc/decisions/XXXX-use-valkey.md",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-valkey",
+    "commit": "fixture",
+    "committed": [
+      ".adr",
+      "doc/decisions/0000-record-architecture-decisions.md",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md",
+      "doc/decisions/template.md"
+    ],
+    "stdout": [
+      "propose-use-valkey"
+    ]
+  },
+  {
+    "command": "git-adr helper slug doc/decisions/XXXX-use-valkey.md",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-valkey",
+    "commit": "fixture",
+    "committed": [
+      ".adr",
+      "doc/decisions/0000-record-architecture-decisions.md",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md",
+      "doc/decisions/template.md"
+    ],
+    "stdout": [
+      "use-valkey"
+    ]
+  },
+  {
+    "command": "git-adr helper lowercase doc/decisions/XXXX-use-valkey.md",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-valkey",
+    "commit": "fixture",
+    "committed": [
+      ".adr",
+      "doc/decisions/0000-record-architecture-decisions.md",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md",
+      "doc/decisions/template.md"
+    ],
+    "stdout": [
+      "use valkey"
+    ]
+  },
+  {
+    "command": "git-adr pre-merge-checks",
+    "ok": false,
+    "files": {},
+    "branch": "adr-propose-use-valkey",
+    "commit": "fixture",
+    "committed": [
+      ".adr",
+      "doc/decisions/0000-record-architecture-decisions.md",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md",
+      "doc/decisions/template.md"
+    ]
+  },
+  {
+    "command": "git-adr commit doc/decisions/XXXX-use-valkey.md",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-valkey",
+    "commit": "chore(adr): [proposed] XXXX-use-valkey",
+    "committed": [
+      "doc/decisions/XXXX-use-valkey.md"
+    ]
+  },
+  {
+    "command": "git-adr accept doc/decisions/XXXX-use-valkey.md --toc --commit",
+    "ok": true,
+    "files": {
+      "doc/decisions/0002-use-valkey.md": "# Use Valkey\n\n* Status: accepted\n* Deciders: [list everyone involved in the decision] <!-- optional -->\n* Date: <date>\n\nTechnical Story: [description | ticket/issue URL] <!-- optional -->\n\n## Context and Problem Statement\n\n[Describe the context and problem statement, e.g., in free form using two to three sentences. You may want to articulate the problem in form of a question.]\n\n## Decision Drivers <!-- optional -->\n\n* [driver 1, e.g., a force, facing concern, ...]\n* [driver 2, e.g., a force, facing concern, ...]\n* ... <!-- numbers of drivers can vary -->\n\n## Considered Options\n\n* [option 1]\n* [option 2]\n* [option 3]\n* ... <!-- numbers of options can vary -->\n\n## Decision Outcome\n\nChosen option: \"[option 1]\", because [justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force force | ... | comes out best (see below)].\n\n### Positive Consequences <!-- optional -->\n\n* [e.g., improvement of quality attribute satisfaction, follow-up decisions required, ...]\n* ...\n\n### Negative Consequences <!-- optional -->\n\n* [e.g., compromising quality attribute, follow-up decisions required, ...]\n* ...\n\n## Pros and Cons of the Options <!-- optional -->\n\n### [option 1]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 2]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 3]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n## Links <!-- optional -->\n\n* [Link type] [Link to ADR] <!-- example: Refined by [ADR-0005](0005-example.md) -->\n* ... <!-- numbers of links can vary -->\n",
+      "doc/decisions/index.md": "<!-- This file has been generated by `pyadr`. Manual changes will be erased at next generation. -->\n# Architecture Decision Records\n\n## Accepted Records\n\n* [0000 - Record architecture decisions](0000-record-architecture-decisions.md)\n* [0001 - Use Markdown Architectural Decision Records](0001-use-markdown-architectural-decision-records.md)\n* [0002 - Use Valkey](0002-use-valkey.md)\n\n## Rejected Records\n\n* None\n\n## Superseded Records\n\n* None\n\n## Deprecated Records\n\n* None\n\n## Records with non-standard statuses\n\n* None\n",
+      "doc/decisions/XXXX-use-valkey.md": null
+    },
+    "branch": "adr-propose-use-valkey",
+    "commit": "docs(adr): [accepted] 0002-use-valkey",
+    "committed": [
+      "doc/decisions/0002-use-valkey.md",
+      "doc/decisions/XXXX-use-valkey.md",
+      "doc/decisions/index.md"
+    ]
+  },
+  {
+    "command": "git-adr helper commit-message doc/decisions/0002-use-valkey.md",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-valkey",
+    "commit": "docs(adr): [accepted] 0002-use-valkey",
+    "committed": [
+      "doc/decisions/0002-use-valkey.md",
+      "doc/decisions/XXXX-use-valkey.md",
+      "doc/decisions/index.md"
+    ],
+    "stdout": [
+      "docs(adr): [accepted] 0002-use-valkey"
+    ]
+  },
+  {
+    "command": "git-adr helper branch-title doc/decisions/0002-use-valkey.md",
+    "ok": false,
+    "files": {},
+    "branch": "adr-propose-use-valkey",
+    "commit": "docs(adr): [accepted] 0002-use-valkey",
+    "committed": [
+      "doc/decisions/0002-use-valkey.md",
+      "doc/decisions/XXXX-use-valkey.md",
+      "doc/decisions/index.md"
+    ]
+  },
+  {
+    "command": "git-adr pre-merge-checks",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-valkey",
+    "commit": "docs(adr): [accepted] 0002-use-valkey",
+    "committed": [
+      "doc/decisions/0002-use-valkey.md",
+      "doc/decisions/XXXX-use-valkey.md",
+      "doc/decisions/index.md"
+    ]
+  },
+  {
+    "command": "git-adr helper branch-title doc/decisions/0002-use-valkey.md",
+    "ok": true,
+    "files": {
+      "doc/decisions/0002-use-valkey.md": "# Use Valkey\n\n* Status: deprecated\n* Deciders: [list everyone involved in the decision] <!-- optional -->\n* Date: <date>\n\nTechnical Story: [description | ticket/issue URL] <!-- optional -->\n\n## Context and Problem Statement\n\n[Describe the context and problem statement, e.g., in free form using two to three sentences. You may want to articulate the problem in form of a question.]\n\n## Decision Drivers <!-- optional -->\n\n* [driver 1, e.g., a force, facing concern, ...]\n* [driver 2, e.g., a force, facing concern, ...]\n* ... <!-- numbers of drivers can vary -->\n\n## Considered Options\n\n* [option 1]\n* [option 2]\n* [option 3]\n* ... <!-- numbers of options can vary -->\n\n## Decision Outcome\n\nChosen option: \"[option 1]\", because [justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force force | ... | comes out best (see below)].\n\n### Positive Consequences <!-- optional -->\n\n* [e.g., improvement of quality attribute satisfaction, follow-up decisions required, ...]\n* ...\n\n### Negative Consequences <!-- optional -->\n\n* [e.g., compromising quality attribute, follow-up decisions required, ...]\n* ...\n\n## Pros and Cons of the Options <!-- optional -->\n\n### [option 1]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 2]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 3]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n## Links <!-- optional -->\n\n* [Link type] [Link to ADR] <!-- example: Refined by [ADR-0005](0005-example.md) -->\n* ... <!-- numbers of links can vary -->\n"
+    },
+    "branch": "adr-propose-use-valkey",
+    "commit": "docs(adr): [accepted] 0002-use-valkey",
+    "committed": [
+      "doc/decisions/0002-use-valkey.md",
+      "doc/decisions/XXXX-use-valkey.md",
+      "doc/decisions/index.md"
+    ],
+    "stdout": [
+      "deprecate-use-valkey"
+    ]
+  },
+  {
+    "command": "git-adr helper commit-message doc/decisions/0002-use-valkey.md",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-valkey",
+    "commit": "docs(adr): [accepted] 0002-use-valkey",
+    "committed": [
+      "doc/decisions/0002-use-valkey.md",
+      "doc/decisions/XXXX-use-valkey.md",
+      "doc/decisions/index.md"
+    ],
+    "stdout": [
+      "docs(adr): [deprecated] 0002-use-valkey"
+    ]
+  },
+  {
+    "command": "git-adr commit doc/decisions/no-such-file.md",
+    "ok": false,
+    "files": {},
+    "branch": "adr-propose-use-valkey",
+    "commit": "docs(adr): [accepted] 0002-use-valkey",
+    "committed": [
+      "doc/decisions/0002-use-valkey.md",
+      "doc/decisions/XXXX-use-valkey.md",
+      "doc/decisions/index.md"
+    ]
+  },
+  {
+    "command": "git-adr new Use Memcached",
+    "ok": true,
+    "files": {
+      "doc/decisions/XXXX-use-memcached.md": "# Use Memcached\n\n* Status: proposed\n* Deciders: [list everyone involved in the decision] <!-- optional -->\n* Date: <date>\n\nTechnical Story: [description | ticket/issue URL] <!-- optional -->\n\n## Context and Problem Statement\n\n[Describe the context and problem statement, e.g., in free form using two to three sentences. You may want to articulate the problem in form of a question.]\n\n## Decision Drivers <!-- optional -->\n\n* [driver 1, e.g., a force, facing concern, ...]\n* [driver 2, e.g., a force, facing concern, ...]\n* ... <!-- numbers of drivers can vary -->\n\n## Considered Options\n\n* [option 1]\n* [option 2]\n* [option 3]\n* ... <!-- numbers of options can vary -->\n\n## Decision Outcome\n\nChosen option: \"[option 1]\", because [justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force force | ... | comes out best (see below)].\n\n### Positive Consequences <!-- optional -->\n\n* [e.g., improvement of quality attribute satisfaction, follow-up decisions required, ...]\n* ...\n\n### Negative Consequences <!-- optional -->\n\n* [e.g., compromising quality attribute, follow-up decisions required, ...]\n* ...\n\n## Pros and Cons of the Options <!-- optional -->\n\n### [option 1]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 2]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 3]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n## Links <!-- optional -->\n\n* [Link type] [Link to ADR] <!-- example: Refined by [ADR-0005](0005-example.md) -->\n* ... <!-- numbers of links can vary -->\n",
+      "doc/decisions/0002-use-valkey.md": null,
+      "doc/decisions/index.md": null
+    },
+    "branch": "adr-propose-use-memcached",
+    "commit": "fixture",
+    "committed": [
+      ".adr",
+      "doc/decisions/0000-record-architecture-decisions.md",
+      "doc/decisions/0001-use-markdown-architectural-decision-records.md",
+      "doc/decisions/template.md"
+    ]
+  },
+  {
+    "command": "git-adr commit doc/decisions/XXXX-use-memcached.md",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-memcached",
+    "commit": "chore(adr): [proposed] XXXX-use-memcached",
+    "committed": [
+      "doc/decisions/XXXX-use-memcached.md"
+    ]
+  },
+  {
+    "command": "git-adr reject doc/decisions/XXXX-use-memcached.md -c",
+    "ok": true,
+    "files": {
+      "doc/decisions/0002-use-memcached.md": "# Use Memcached\n\n* Status: rejected\n* Deciders: [list everyone involved in the decision] <!-- optional -->\n* Date: <date>\n\nTechnical Story: [description | ticket/issue URL] <!-- optional -->\n\n## Context and Problem Statement\n\n[Describe the context and problem statement, e.g., in free form using two to three sentences. You may want to articulate the problem in form of a question.]\n\n## Decision Drivers <!-- optional -->\n\n* [driver 1, e.g., a force, facing concern, ...]\n* [driver 2, e.g., a force, facing concern, ...]\n* ... <!-- numbers of drivers can vary -->\n\n## Considered Options\n\n* [option 1]\n* [option 2]\n* [option 3]\n* ... <!-- numbers of options can vary -->\n\n## Decision Outcome\n\nChosen option: \"[option 1]\", because [justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force force | ... | comes out best (see below)].\n\n### Positive Consequences <!-- optional -->\n\n* [e.g., improvement of quality attribute satisfaction, follow-up decisions required, ...]\n* ...\n\n### Negative Consequences <!-- optional -->\n\n* [e.g., compromising quality attribute, follow-up decisions required, ...]\n* ...\n\n## Pros and Cons of the Options <!-- optional -->\n\n### [option 1]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 2]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n### [option 3]\n\n[example | description | pointer to more information | ...] <!-- optional -->\n\n* Good, because [argument a]\n* Good, because [argument b]\n* Bad, because [argument c]\n* ... <!-- numbers of pros and cons can vary -->\n\n## Links <!-- optional -->\n\n* [Link type] [Link to ADR] <!-- example: Refined by [ADR-0005](0005-example.md) -->\n* ... <!-- numbers of links can vary -->\n",
+      "doc/decisions/XXXX-use-memcached.md": null
+    },
+    "branch": "adr-propose-use-memcached",
+    "commit": "docs(adr): [rejected] 0002-use-memcached",
+    "committed": [
+      "doc/decisions/0002-use-memcached.md",
+      "doc/decisions/XXXX-use-memcached.md"
+    ]
+  },
+  {
+    "command": "git-adr config adr-only-repo true",
+    "ok": true,
+    "files": {
+      ".adr": "[adr]\nrecords-dir = doc/decisions\n\n[git]\nadr-only-repo = true\n\n"
+    },
+    "branch": "adr-propose-use-memcached",
+    "commit": "docs(adr): [rejected] 0002-use-memcached",
+    "committed": [
+      "doc/decisions/0002-use-memcached.md",
+      "doc/decisions/XXXX-use-memcached.md"
+    ]
+  },
+  {
+    "command": "git-adr config adr-only-repo",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-memcached",
+    "commit": "docs(adr): [rejected] 0002-use-memcached",
+    "committed": [
+      "doc/decisions/0002-use-memcached.md",
+      "doc/decisions/XXXX-use-memcached.md"
+    ],
+    "stdout": [
+      "adr-only-repo = true"
+    ]
+  },
+  {
+    "command": "git-adr config --list",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-memcached",
+    "commit": "docs(adr): [rejected] 0002-use-memcached",
+    "committed": [
+      "doc/decisions/0002-use-memcached.md",
+      "doc/decisions/XXXX-use-memcached.md"
+    ],
+    "stdout": [
+      "adr-only-repo = true",
+      "records-dir = doc/decisions"
+    ]
+  },
+  {
+    "command": "git-adr helper commit-message doc/decisions/0002-use-memcached.md",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-memcached",
+    "commit": "docs(adr): [rejected] 0002-use-memcached",
+    "committed": [
+      "doc/decisions/0002-use-memcached.md",
+      "doc/decisions/XXXX-use-memcached.md"
+    ],
+    "stdout": [
+      "feat(adr): [rejected] 0002-use-memcached"
+    ]
+  },
+  {
+    "command": "git-adr config -u adr-only-repo",
+    "ok": true,
+    "files": {
+      ".adr": "[adr]\nrecords-dir = doc/decisions\n\n[git]\n\n"
+    },
+    "branch": "adr-propose-use-memcached",
+    "commit": "docs(adr): [rejected] 0002-use-memcached",
+    "committed": [
+      "doc/decisions/0002-use-memcached.md",
+      "doc/decisions/XXXX-use-memcached.md"
+    ]
+  },
+  {
+    "command": "git-adr config -l",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-memcached",
+    "commit": "docs(adr): [rejected] 0002-use-memcached",
+    "committed": [
+      "doc/decisions/0002-use-memcached.md",
+      "doc/decisions/XXXX-use-memcached.md"
+    ],
+    "stdout": [
+      "adr-only-repo = false",
+      "records-dir = doc/decisions"
+    ]
+  },
+  {
+    "command": "git-adr helper commit-message doc/decisions/0002-use-memcached.md",
+    "ok": true,
+    "files": {},
+    "branch": "adr-propose-use-memcached",
+    "commit": "docs(adr): [rejected] 0002-use-memcached",
+    "committed": [
+      "doc/decisions/0002-use-memcached.md",
+      "doc/decisions/XXXX-use-memcached.md"
+    ],
+    "stdout": [
+      "docs(adr): [rejected] 0002-use-memcached"
+    ]
+  }
+]
