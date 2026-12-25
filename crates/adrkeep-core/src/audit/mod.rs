@@ -1,4 +1,5 @@
-//! Governance audit engine: runs every rule in `builtin_rule_catalog`.
+//! Governance audit engine for the rules in `builtin_rule_catalog`. `ADR013` runs only with a
+//! base ref, and configuration can turn the `ADR011` citation scan off.
 //!
 //! # Execution Pipeline
 //!

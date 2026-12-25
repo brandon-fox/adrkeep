@@ -354,9 +354,10 @@ pub struct LifecycleReport {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AuditMode {
-    /// Standard full check (every rule except the `ADR006` draft blocker).
+    /// Standard full check: every rule except the `ADR006` draft blocker. `ADR013` needs a
+    /// base ref, and `scan_code_refs = false` turns the `ADR011` citation scan off.
     Full,
-    /// Pre-merge CI gate (every rule, including the `ADR006` draft blocker).
+    /// Pre-merge CI gate: the full check plus the `ADR006` draft blocker.
     PreMerge,
     /// Legacy `pyadr check-adr-repo` structural parity mode (permits `XXXX-` drafts).
     CompatPyadr,
@@ -731,11 +732,15 @@ pub fn builtin_command_catalog() -> Vec<CommandDescriptor> {
 const SURFACE_TIERS: &[(&str, SupportTier)] = &[
     ("the `pyadr` and `git-adr` personas", SupportTier::Supported),
     (
-        "the `default`, `legacy-madr2`, `madr-2`, `madr-3`, `madr-4` and `madr-4-minimal` archetypes",
+        "the `default` and `legacy-madr2` archetypes",
         SupportTier::Supported,
     ),
     ("the `--json` envelope", SupportTier::Supported),
     ("the pre-commit hooks", SupportTier::Supported),
+    (
+        "the `madr-2`, `madr-3`, `madr-4` and `madr-4-minimal` archetypes",
+        SupportTier::Experimental,
+    ),
     ("`init --agents`", SupportTier::Experimental),
     ("`inspect --impact`", SupportTier::Experimental),
     ("SARIF output", SupportTier::Deferred),
