@@ -2,7 +2,7 @@
 
 **Fast, portable Architecture Decision Record (ADR) CLI and drop-in `pyadr` replacement**, written in safe Rust (`#![forbid(unsafe_code)]`).
 
-`adrkeep` ships as one binary with three entrypoints (`adrkeep`, `pyadr`, `git-adr`) inside a Python wheel with no Python dependencies, so it installs from PyPI or an internal mirror on Python 3.10 and newer. It reads existing `pyadr` repositories as they are and adds `deprecate`, `supersede`, `ADR001`–`ADR015` repository audits, pre-commit hooks, and a `--json` output mode.
+`adrkeep` ships as one binary with three entrypoints (`adrkeep`, `pyadr`, `git-adr`) inside a Python wheel with no Python dependencies, so it installs from PyPI or an internal mirror on Python 3.10 and newer. It reads existing `pyadr` repositories as they are and adds `deprecate`, `supersede`, repository audits, pre-commit hooks, and a `--json` output mode.
 
 <div class="grid cards" markdown>
 
@@ -76,6 +76,6 @@ The audit fails on purpose: `propose` writes placeholder prose, and an accepted 
 
     <!-- BEGIN GENERATED: tiers (crates/adrkeep-cli/tests/tier_lists.rs; regenerate with UPDATE_DOCS=1) -->
     * **Supported (v0.1 contract):** `config`, `inspect`, `list`, `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `audit`/`check-adr-repo`, `pre-merge-checks`, `commit`, `helper`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, the `--json` envelope, and the pre-commit hooks.
-    * **Experimental (outside semver):** `capabilities`, `schema`, `templates`, `mcp`, `graph`, `release`, `context`, `init --agents`, and `inspect --impact`.
+    * **Experimental (outside semver):** `capabilities`, `schema`, `templates`, `mcp`, `graph`, `release`, `context`, the `madr-2`, `madr-3`, `madr-4` and `madr-4-minimal` archetypes, `init --agents`, and `inspect --impact`.
     * **Deferred (present in the code, not supported):** `migrate`, SARIF output, fleet aggregation, the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`), and org template packs.
     <!-- END GENERATED: tiers -->

@@ -354,9 +354,10 @@ pub struct LifecycleReport {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AuditMode {
-    /// Standard full check (`ADR001`–`ADR011`, excluding `ADR006` draft blocker).
+    /// Standard full check: every rule except the `ADR006` draft blocker. `ADR013` needs a
+    /// base ref, and `scan_code_refs = false` turns the `ADR011` citation scan off.
     Full,
-    /// Pre-merge CI gate (`ADR001`–`ADR011` including `ADR006` draft blocker).
+    /// Pre-merge CI gate: the full check plus the `ADR006` draft blocker.
     PreMerge,
     /// Legacy `pyadr check-adr-repo` structural parity mode (permits `XXXX-` drafts).
     CompatPyadr,
@@ -588,7 +589,7 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
     (
         "audit",
         "M3",
-        "Run parallel ADR001-ADR013 governance and schema audits (text/json/sarif/github)",
+        "Run the built-in governance and schema audit rules (text/json/sarif/github)",
     ),
     (
         "context",
@@ -736,6 +737,10 @@ const SURFACE_TIERS: &[(&str, SupportTier)] = &[
     ),
     ("the `--json` envelope", SupportTier::Supported),
     ("the pre-commit hooks", SupportTier::Supported),
+    (
+        "the `madr-2`, `madr-3`, `madr-4` and `madr-4-minimal` archetypes",
+        SupportTier::Experimental,
+    ),
     ("`init --agents`", SupportTier::Experimental),
     ("`inspect --impact`", SupportTier::Experimental),
     ("SARIF output", SupportTier::Deferred),
@@ -752,7 +757,8 @@ pub fn builtin_surface_tiers() -> Vec<(&'static str, SupportTier)> {
     SURFACE_TIERS.to_vec()
 }
 
-/// Returns metadata for all fifteen built-in governance rules (`ADR001`–`ADR015`).
+/// Returns metadata for every built-in governance rule. This catalog is the only list of them;
+/// docs and help text point here instead of quoting a range that goes stale.
 pub fn builtin_rule_catalog() -> Vec<RuleCatalogEntry> {
     AUDIT_RULES
         .iter()

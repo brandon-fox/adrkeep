@@ -1,6 +1,6 @@
 # Auditing & CI Governance
 
-`adrkeep audit` runs static checks (`ADR001`–`ADR011`, `ADR014`, `ADR015`) across your ADR directory, archetype schemas, `affects:` path globs, and source code citations in a single `.gitignore`-aware pass.
+`adrkeep audit` runs static checks across your ADR directory, archetype schemas, `affects:` path globs, and source code citations in a single `.gitignore`-aware pass.
 
 ## Rule Catalog
 
@@ -25,7 +25,7 @@
 ## Execution Modes & Auto-Fix
 
 ```bash
-# Full governance check (ADR001-ADR013, excluding ADR006 draft blocker)
+# Full governance check (every rule except the ADR006 draft blocker)
 adrkeep audit
 
 # Pre-merge branch gate (enables ADR006; fails on proposed / XXXX- drafts)

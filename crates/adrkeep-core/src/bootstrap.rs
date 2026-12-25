@@ -7,7 +7,7 @@
 //! server entries.
 //!
 //! The skill texts live once, in `crates/adrkeep-core/skills/`, and are embedded
-//! here; [`AGENT_SKILLS`](crate::bootstrap::AGENT_SKILLS) is the single source every emitter (this bootstrapper,
+//! here; [`AGENT_SKILLS`] is the single source every emitter (this bootstrapper,
 //! the Claude Code plugin, the Gemini CLI extension) copies from.
 
 use crate::lifecycle::LifecycleError;

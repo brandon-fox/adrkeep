@@ -173,7 +173,7 @@ $ adrkeep list
 
 ## 5. Regenerate the Index and Run Audits
 
-Rebuild `index.md` (optionally with a Mermaid lineage graph), run the full audit (`ADR001`–`ADR011`), and run the pre-merge gate, which also fails on proposed / `XXXX-` drafts (`ADR006`):
+Rebuild `index.md` (optionally with a Mermaid lineage graph), run the full audit, and run the pre-merge gate, which also fails on proposed / `XXXX-` drafts (`ADR006`):
 
 ```console
 $ adrkeep index --mermaid

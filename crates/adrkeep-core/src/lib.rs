@@ -26,7 +26,7 @@
 //!       ┌───────┴───────────────┬───────────────────┐
 //!       ▼                       ▼                   ▼
 //!    audit::                context::           bootstrap::
-//! (ADR001-ADR013)   (Scoped I6 + budget)  (AGENTS / .mcp.json)
+//! (audit rules)     (Scoped I6 + budget)  (AGENTS / .mcp.json)
 //! ```
 //!
 //! # Core Invariants (`I1`–`I6`)
@@ -44,7 +44,7 @@
 //! - **I6 — Negative-Constraint Completeness:** Scoped agent context separates active
 //!   `accepted` decisions from `do_not_follow` tombstones (`rejected`, `deprecated`, `superseded`).
 
-/// Static governance audit engine (`ADR001`–`ADR011`), repo scanner, and output reporters.
+/// Static governance audit engine, repo scanner, and output reporters.
 pub mod audit;
 /// Idempotent agent skill, `AGENTS.md`, and `.mcp.json` workspace bootstrapper.
 pub mod bootstrap;

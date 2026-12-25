@@ -249,7 +249,7 @@ enum Commands {
         action: ReleaseAction,
     },
 
-    /// Audit repository ADRs against ADR001-ADR013
+    /// Audit repository ADRs against the built-in rules (listed by `adrkeep capabilities --json`)
     #[command(visible_alias = "check-adr-repo")]
     Audit {
         /// Run in pyadr check-adr-repo compatibility mode (permits XXXX- drafts)
