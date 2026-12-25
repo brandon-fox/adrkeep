@@ -338,6 +338,26 @@ pub fn load_graph(repo_root: &Path, cfg: &ResolvedConfig) -> Result<LineageGraph
     Ok(LineageGraph::from_records(&records))
 }
 
+/// Like [`load_graph`], limited to the neighbourhood of one decision (`0002`, `2` or `ADR-0002`).
+pub fn load_graph_around(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    focus: Option<&str>,
+) -> Result<LineageGraph, LifecycleError> {
+    let graph = load_graph(repo_root, cfg)?;
+    let Some(raw) = focus else {
+        return Ok(graph);
+    };
+    let id = normalize_id(raw);
+    if graph.node(&id).is_none() {
+        return Err(LifecycleError::InvalidInput {
+            message: format!("No ADR with ID '{id}'."),
+            hint: "Run `adrkeep list` for the IDs in this repository.".to_string(),
+        });
+    }
+    Ok(graph.neighbourhood(&id))
+}
+
 pub(crate) fn load_records(
     repo_root: &Path,
     cfg: &ResolvedConfig,

@@ -1,28 +1,33 @@
 //! Handler for the `adr context` scoped ADR and guardrail query subcommand.
 
+use std::io::Read as _;
 use std::path::Path;
 use std::process::ExitCode;
 
 use adrkeep_core::config::ResolvedConfig;
 use adrkeep_core::context::{resolve_context, ContextQuery};
 use adrkeep_core::impact::{inspect_impact, ImpactReport};
-use adrkeep_core::lifecycle::LifecycleError;
-use adrkeep_core::lineage::{load_graph, normalize_id, LineageGraph};
+use adrkeep_core::lineage::load_graph_around;
 use adrkeep_core::models::{CliEnvelope, ContextBundle};
 use adrkeep_core::text::terminal_safe;
 
 use crate::commands_lifecycle::{emit_diagnostics, print_json_envelope, CmdContext};
+
+/// Small, because an agent may edit many files in one session.
+const HOOK_TOKEN_BUDGET: usize = 600;
 
 /// Executes `adr context`, rendering either a schema-validated JSON envelope or concise Markdown.
 pub(crate) fn run_context(
     ctx: CmdContext<'_>,
     paths: Vec<String>,
     diff: Option<String>,
+    as_of: Option<String>,
     token_budget: usize,
 ) -> ExitCode {
     let query = ContextQuery {
         paths,
         diff_base: diff,
+        as_of,
         token_budget,
     };
     match resolve_context(ctx.repo_root, ctx.cfg, &query) {
@@ -41,6 +46,50 @@ pub(crate) fn run_context(
             vec![err.to_diagnostic()],
         ),
     }
+}
+
+/// Answers a Claude Code `PreToolUse` event for `Edit` or `Write`: the governing decisions become
+/// context for the agent, and the edit itself is neither allowed nor refused. Always succeeds,
+/// because exit code `2` would block the edit; without a matching decision it says nothing.
+pub(crate) fn run_context_hook(ctx: CmdContext<'_>) -> ExitCode {
+    let mut event = String::new();
+    let answer = std::io::stdin()
+        .read_to_string(&mut event)
+        .ok()
+        .and_then(|_| hook_answer(ctx, &event));
+    if let Some(answer) = answer {
+        println!("{answer}");
+    }
+    ExitCode::SUCCESS
+}
+
+fn hook_answer(ctx: CmdContext<'_>, event: &str) -> Option<serde_json::Value> {
+    let event: serde_json::Value = serde_json::from_str(event).ok()?;
+    let file = Path::new(event["tool_input"]["file_path"].as_str()?);
+    // A file that is about to be created cannot be canonicalized, but its folder may be a link.
+    let canonical = file
+        .ancestors()
+        .find_map(|dir| Some((dir, dir.canonicalize().ok()?)))
+        .map(|(dir, real)| real.join(file.strip_prefix(dir).unwrap_or(file)))?;
+    let path = canonical
+        .strip_prefix(ctx.repo_root.canonicalize().ok()?)
+        .ok()?;
+    let path = path.to_str()?.replace('\\', "/");
+    let query = ContextQuery {
+        paths: vec![path.clone()],
+        token_budget: HOOK_TOKEN_BUDGET,
+        ..ContextQuery::default()
+    };
+    let bundle = resolve_context(ctx.repo_root, ctx.cfg, &query).ok()?;
+    if bundle.active_decisions.is_empty() && bundle.do_not_follow.is_empty() {
+        return None;
+    }
+    Some(serde_json::json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "additionalContext": terminal_safe(&render_context_markdown(&bundle)),
+        }
+    }))
 }
 
 /// Prints active decisions and `do_not_follow` guardrails in human- and agent-readable Markdown,
@@ -63,6 +112,9 @@ fn render_context_markdown(bundle: &ContextBundle) -> String {
     }
     if let Some(ref base) = bundle.diff_base {
         let _ = writeln!(out, "Diff base: {base}");
+    }
+    if let Some(ref commit) = bundle.as_of_commit {
+        let _ = writeln!(out, "Decisions as of commit: {commit}");
     }
 
     let _ = writeln!(
@@ -115,7 +167,7 @@ fn render_context_markdown(bundle: &ContextBundle) -> String {
 /// Executes `adrkeep graph [ID]`: the full lineage graph, or one decision's neighbourhood,
 /// as a JSON envelope (`graph.schema.json`) or Mermaid text.
 pub(crate) fn run_graph(ctx: CmdContext<'_>, focus: Option<&str>) -> ExitCode {
-    match build_graph(ctx, focus) {
+    match load_graph_around(ctx.repo_root, ctx.cfg, focus) {
         Ok(graph) => {
             if ctx.json_mode {
                 print_json_envelope(&CliEnvelope::success("graph", graph));
@@ -131,21 +183,6 @@ pub(crate) fn run_graph(ctx: CmdContext<'_>, focus: Option<&str>) -> ExitCode {
             vec![err.to_diagnostic()],
         ),
     }
-}
-
-fn build_graph(ctx: CmdContext<'_>, focus: Option<&str>) -> Result<LineageGraph, LifecycleError> {
-    let graph = load_graph(ctx.repo_root, ctx.cfg)?;
-    let Some(raw) = focus else {
-        return Ok(graph);
-    };
-    let id = normalize_id(raw);
-    if graph.node(&id).is_none() {
-        return Err(LifecycleError::InvalidInput {
-            message: format!("No ADR with ID '{id}'."),
-            hint: "Run `adrkeep list` for the IDs in this repository.".to_string(),
-        });
-    }
-    Ok(graph.neighbourhood(&id))
 }
 
 /// Executes `adrkeep inspect <target> --impact` for an already resolved record path.

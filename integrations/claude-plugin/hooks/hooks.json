@@ -1,0 +1,17 @@
+{
+  "description": "Show the agent the decisions that govern a file it edits.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "adrkeep context --hook 2>/dev/null || exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

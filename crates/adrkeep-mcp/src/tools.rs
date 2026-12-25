@@ -1,4 +1,4 @@
-//! MCP `tools/list` schema manifest and `tools/call` handlers for all 12 `adrkeep` tools.
+//! MCP `tools/list` schema manifest and `tools/call` handlers for all `adrkeep` tools.
 //!
 //! Missing required tool arguments return JSON-RPC `-32602`, whereas domain or I/O errors
 //! (invalid transitions, DAG cycles, parse failures) return recoverable `isError: true` text.
@@ -8,6 +8,7 @@ use adrkeep_core::context::{resolve_context, search_adrs, ContextQuery, DEFAULT_
 use adrkeep_core::lifecycle::{
     deprecate_adr, propose_adr, supersede_adr, transition_proposed, DraftInput,
 };
+use adrkeep_core::lineage::load_graph_around;
 use adrkeep_core::models::{
     builtin_command_catalog, builtin_rule_catalog, AdrStatus, AuditMode, CapabilitiesReport,
     InvocationPersona,
@@ -45,6 +46,7 @@ pub(crate) fn handle_tool_call(server: &McpServer, id: Value, params: &Value) ->
         "adr_audit" => call_adr_audit(server, id, arguments),
         "adr_context_for_paths" => call_adr_context_for_paths(server, id, arguments),
         "adr_search" => call_adr_search(server, id, arguments),
+        "adr_graph" => call_adr_graph(server, id, arguments),
         unknown => rpc_err(id, -32602, format!("Unknown tool: {unknown}")),
     }
 }
@@ -262,10 +264,23 @@ fn call_adr_context_for_paths(server: &McpServer, id: Value, arguments: &Value) 
     let query = ContextQuery {
         paths: string_list_arg(arguments, "paths"),
         diff_base: opt_str_arg(arguments, "diff_base").map(ToString::to_string),
+        as_of: opt_str_arg(arguments, "as_of").map(ToString::to_string),
         token_budget,
     };
     match resolve_context(&server.repo_root, &cfg, &query) {
         Ok(bundle) => tool_json(id, &bundle),
+        Err(err) => tool_text(id, err.to_string(), true),
+    }
+}
+
+/// Returns the lineage graph, or the part of it around one decision (`adrkeep graph`).
+fn call_adr_graph(server: &McpServer, id: Value, arguments: &Value) -> RpcResponse {
+    let cfg = match server.load_config() {
+        Ok(c) => c,
+        Err(msg) => return tool_text(id, msg, true),
+    };
+    match load_graph_around(&server.repo_root, &cfg, opt_str_arg(arguments, "id")) {
+        Ok(graph) => tool_json(id, &graph),
         Err(err) => tool_text(id, err.to_string(), true),
     }
 }
@@ -330,7 +345,7 @@ fn tool_entry(name: &str, description: &str, required: &[&str], properties: Valu
     })
 }
 
-/// Returns the JSON Schema manifest for all 12 built-in MCP tools (`tools/list`).
+/// Returns the JSON Schema manifest for all built-in MCP tools (`tools/list`).
 pub(crate) fn tools_manifest() -> Value {
     let string_arr = json!({ "type": "array", "items": { "type": "string" } });
     let status_enum = json!({
@@ -428,8 +443,18 @@ pub(crate) fn tools_manifest() -> Value {
                 json!({
                     "paths": string_arr,
                     "diff_base": { "type": ["string", "null"] },
+                    "as_of": {
+                        "type": ["string", "null"],
+                        "description": "Past date (YYYY-MM-DD) or git ref to read the decisions from."
+                    },
                     "token_budget": { "type": ["integer", "null"], "minimum": 100 }
                 }),
+            ),
+            tool_entry(
+                "adr_graph",
+                "Return decisions as nodes and their supersedes, amends and relates_to links as edges, for one decision's lineage (id) or all.",
+                &[],
+                json!({ "id": { "type": ["string", "null"] } }),
             ),
             tool_entry(
                 "adr_search",

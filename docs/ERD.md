@@ -92,6 +92,7 @@ erDiagram
     ContextBundle {
         string[] queried_paths
         string diff_base "optional"
+        string as_of_commit "optional"
         int token_budget
         int token_estimate
         bool truncated

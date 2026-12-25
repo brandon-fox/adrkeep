@@ -83,6 +83,10 @@ adrkeep context crates/auth/token.rs --token-budget 1200 --json
 
 # Scope by branch diff + uncommitted/untracked working-tree changes
 adrkeep context --diff origin/main --json
+
+# Which decisions covered this file in January, or at a release?
+adrkeep context crates/auth/token.rs --as-of 2026-01-31
+adrkeep context crates/auth/token.rs --as-of v1.2.0
 ```
 
 * **`active_decisions`:** Only `accepted` ADRs matching `affects:` globs or explicit `ADR-NNNN` source citations (plus active successors reached by walking `superseded_by`).
@@ -104,7 +108,7 @@ adrkeep init --agents
 adrkeep init --mcp
 ```
 
-`init --agents` writes four task-shaped skills, each a short `SKILL.md` whose description tells the agent when to use it:
+`init --agents` writes five task-shaped skills, each a short `SKILL.md` whose description tells the agent when to use it:
 
 | Skill | Use it to |
 | --- | --- |
@@ -112,8 +116,9 @@ adrkeep init --mcp
 | `adr-propose` | Draft a new ADR with `propose --from-json` and leave it proposed. |
 | `adr-lifecycle` | Accept, reject, deprecate or supersede an ADR, only on the user's ask. |
 | `adr-review` | Run `audit --pre-merge` and fix each finding from its remediation hint. |
+| `adr-lineage` | Explain why code is the way it is: walk the links between decisions, now or at an earlier date. |
 
-The skills point at `adrkeep capabilities --json` and `--help` for flags instead of repeating them. `init --agents` owns these four files and rewrites them on every run, so keep team-specific guidance in a skill with its own name. A copy of the earlier single `adr` skill is removed only if it is unedited.
+The skills point at `adrkeep capabilities --json` and `--help` for flags instead of repeating them. `init --agents` owns these five files and rewrites them on every run, so keep team-specific guidance in a skill with its own name. A copy of the earlier single `adr` skill is removed only if it is unedited.
 
 Each agent tool reads a different subset of these files, so `init --agents` writes one owner per fact and points the others at it:
 
@@ -141,7 +146,9 @@ To give every repository on a machine the same skills and MCP server without run
 /plugin install adrkeep@adrkeep
 ```
 
-Skills appear as `adrkeep:adr-guardrails`, `adrkeep:adr-propose`, `adrkeep:adr-lifecycle` and `adrkeep:adr-review`, and the MCP server as `plugin:adrkeep:adrkeep`. The plugin has no fixed version, so `claude plugin update adrkeep@adrkeep` picks up every commit.
+Skills appear as `adrkeep:adr-guardrails`, `adrkeep:adr-propose`, `adrkeep:adr-lifecycle`, `adrkeep:adr-review` and `adrkeep:adr-lineage`, and the MCP server as `plugin:adrkeep:adrkeep`. The plugin has no fixed version, so `claude plugin update adrkeep@adrkeep` picks up every commit.
+
+The plugin also runs `adrkeep context --hook` before each file edit. When a recorded decision covers the file, Claude reads it together with the result of that edit; otherwise the hook says nothing. It never blocks an edit, and does nothing in a repository without ADRs or with an adrkeep that predates the flag.
 
 **Gemini CLI** (extension from a local checkout; Gemini installs extensions only from a repository root or a local path, and this repository's root holds its contributor `GEMINI.md`):
 
@@ -150,7 +157,7 @@ git clone https://github.com/brandon-fox/adrkeep
 gemini extensions install ./adrkeep/integrations/gemini-extension
 ```
 
-`gemini extensions list` then shows the `adrkeep` MCP server and the four skills.
+`gemini extensions list` then shows the `adrkeep` MCP server and the five skills.
 
 The packaged `SKILL.md` files are generated copies of `crates/adrkeep-core/skills/`; `cargo test` fails if they drift (`UPDATE_PACKAGES=1 cargo test -p adrkeep-cli --test packaged_integrations` regenerates them and removes any that the owner folder no longer has).
 
@@ -175,7 +182,7 @@ The packaged `SKILL.md` files are generated copies of `crates/adrkeep-core/skill
 
 Or target a specific repository root: `"args": ["--repo-root", "/path/to/repo", "mcp"]`.
 
-### Exposed MCP Tools (12 Ready)
+### Exposed MCP Tools (13 Ready)
 
 | Tool Name | Status | Purpose |
 | :--- | :--- | :--- |
@@ -190,6 +197,7 @@ Or target a specific repository root: `"args": ["--repo-root", "/path/to/repo", 
 | `adr_supersede` | **Ready** | Atomically supersede an ADR with DAG validation (`accept` flag optional) |
 | `adr_audit` | **Ready** | Run the audit (`pre_merge`, `compat_pyadr`, `fix`) |
 | `adr_context_for_paths` | **Ready** | Token-budgeted active ADRs and `do_not_follow` guardrails (`adrkeep context`) |
+| `adr_graph` | **Ready** | Decisions and their links as data, for one decision's lineage or all (`adrkeep graph`) |
 | `adr_search` | **Ready** | Offline ranked search across ADR IDs, titles, tags, `affects:` globs, and Markdown bodies |
 
 ### MCP Resources & URI Templates

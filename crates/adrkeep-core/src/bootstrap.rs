@@ -43,6 +43,10 @@ pub const AGENT_SKILLS: &[AgentSkill] = &[
         name: "adr-review",
         content: include_str!("../skills/adr-review/SKILL.md"),
     },
+    AgentSkill {
+        name: "adr-lineage",
+        content: include_str!("../skills/adr-lineage/SKILL.md"),
+    },
 ];
 
 const SKILLS_DIR: &str = ".agents/skills";
@@ -89,7 +93,7 @@ const MANAGED_AGENTS_BLOCK: &str = r#"<!-- adrkeep:agents:start -->
 - Query scoped decisions before editing code: `adrkeep context <paths...> --json` with the files you will change (add `--diff <base>` on a branch).
 - Enforce **Invariant I6**: treat `do_not_follow` records (`superseded`, `rejected`, `deprecated`) as hard negative guardrails.
 - Before opening or updating a pull request, validate governance with `adrkeep audit --pre-merge --format json`.
-- Task skills live in `.agents/skills/`: `adr-guardrails` (before editing code), `adr-propose` (record a decision), `adr-lifecycle` (accept, reject, deprecate, supersede) and `adr-review` (before a pull request). Tools that do not load `.agents/skills/`, such as Claude Code, should read the matching `SKILL.md` before that task.
+- Task skills live in `.agents/skills/`: `adr-guardrails` (before editing code), `adr-propose` (record a decision), `adr-lifecycle` (accept, reject, deprecate, supersede) `adr-review` (before a pull request) and `adr-lineage` (why the code is this way and what replaced what). Tools that do not load `.agents/skills/`, such as Claude Code, should read the matching `SKILL.md` before that task.
 - Headless MCP integration is available offline over stdio via `adrkeep mcp` (configured in `.mcp.json` and `.gemini/settings.json`).
 <!-- adrkeep:agents:end -->"#;
 
@@ -484,6 +488,7 @@ mod tests {
                 ".agents/skills/adr-propose/SKILL.md",
                 ".agents/skills/adr-lifecycle/SKILL.md",
                 ".agents/skills/adr-review/SKILL.md",
+                ".agents/skills/adr-lineage/SKILL.md",
                 "AGENTS.md",
                 "GEMINI.md",
                 ".mcp.json",

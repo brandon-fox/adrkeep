@@ -50,6 +50,7 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
     And the file ".agents/skills/adr-propose/SKILL.md" exists
     And the file ".agents/skills/adr-lifecycle/SKILL.md" exists
     And the file ".agents/skills/adr-review/SKILL.md" exists
+    And the file ".agents/skills/adr-lineage/SKILL.md" exists
     And file ".agents/skills/adr/SKILL.md" does not exist
     And the file "AGENTS.md" contains "adrkeep context"
     And the JSON file ".mcp.json" has server "existing-tool" and server "adrkeep"

@@ -16,7 +16,7 @@ use crate::git::GitClient;
 use crate::lifecycle::{ensure_unique_ids, LifecycleError};
 use crate::lineage::{EdgeRelation, LineageGraph};
 use crate::models::{ActiveDecision, AdrRecord, AdrStatus, ContextBundle, DoNotFollowNotice};
-use crate::parser::{discover_adr_files, parse_adr_file};
+use crate::parser::{discover_adr_files, is_record_file, parse_adr_file, parse_adr_str};
 
 /// Default maximum token budget used by `adr context` and `adr_context_for_paths`.
 pub const DEFAULT_TOKEN_BUDGET: usize = 2000;
@@ -32,6 +32,9 @@ pub struct ContextQuery {
     pub paths: Vec<String>,
     /// Optional git base ref to gather changed branch + working-tree paths via `--diff`.
     pub diff_base: Option<String>,
+    /// Take the records from history: a `YYYY-MM-DD` date or a git ref. Paths and citations in
+    /// source files are still today's.
+    pub as_of: Option<String>,
     /// Maximum output token budget (must be at least [`MIN_TOKEN_BUDGET`]).
     pub token_budget: usize,
 }
@@ -41,6 +44,7 @@ impl Default for ContextQuery {
         Self {
             paths: Vec::new(),
             diff_base: None,
+            as_of: None,
             token_budget: DEFAULT_TOKEN_BUDGET,
         }
     }
@@ -98,7 +102,13 @@ pub fn resolve_context(
     }
 
     let queried_paths = collect_queried_paths(repo_root, query)?;
-    let records = load_all_records(repo_root, cfg)?;
+    let (records, as_of_commit) = match query.as_of.as_deref() {
+        Some(when) => {
+            let (records, commit) = records_as_of(repo_root, cfg, when)?;
+            (records, Some(commit))
+        }
+        None => (load_all_records(repo_root, cfg)?, None),
+    };
     ensure_unique_ids(&records)?;
     let by_id = build_id_index(&records);
     let cited_by = collect_source_citations(repo_root, &queried_paths);
@@ -111,13 +121,46 @@ pub fn resolve_context(
         query.diff_base.is_some(),
     );
 
-    Ok(pack_bundle(
+    let empty = ContextBundle {
         queried_paths,
-        query.diff_base.clone(),
-        query.token_budget,
+        diff_base: query.diff_base.clone(),
+        as_of_commit,
+        token_budget: query.token_budget,
+        token_estimate: TOKEN_PLACEHOLDER,
+        truncated: false,
+        active_decisions: Vec::new(),
+        do_not_follow: Vec::new(),
+    };
+    Ok(pack_bundle(
+        empty,
         active_candidates,
         do_not_follow_candidates,
     ))
+}
+
+/// Reads the records as they were committed at `when`, and the commit that was. Dates inside a
+/// record cannot answer this: `supersede` overwrites the acceptance date.
+fn records_as_of(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    when: &str,
+) -> Result<(Vec<AdrRecord>, String), LifecycleError> {
+    let git = crate::git::GitClient::new(repo_root);
+    let commit = git
+        .commit_as_of(when)?
+        .ok_or_else(|| LifecycleError::InvalidInput {
+            message: format!("The git history starts after {when}."),
+            hint: "Pass a later date, or fetch the full history of a shallow clone.".to_string(),
+        })?;
+    let dir = cfg.records_dir.trim_end_matches('/');
+    let mut records = Vec::new();
+    for path in git.list_files_at(&commit, dir)? {
+        let file = Path::new(&path);
+        if file.parent() == Some(Path::new(dir)) && is_record_file(file) {
+            records.push(parse_adr_str(&git.show_file_at(&commit, &path)?, &path)?);
+        }
+    }
+    Ok((records, commit))
 }
 
 /// Performs deterministic offline keyword search across ADR IDs, titles, metadata, and bodies.
@@ -776,21 +819,11 @@ fn compact_notice(item: &DoNotFollowNotice) -> DoNotFollowNotice {
 /// Tries full payloads first, falls back to compacted summaries before stopping, and
 /// sets `truncated = true` whenever any field or item is trimmed to respect the budget.
 fn pack_bundle(
-    queried_paths: Vec<String>,
-    diff_base: Option<String>,
-    token_budget: usize,
+    mut bundle: ContextBundle,
     active_candidates: Vec<ActiveDecision>,
     do_not_follow_candidates: Vec<DoNotFollowNotice>,
 ) -> ContextBundle {
-    let mut bundle = ContextBundle {
-        queried_paths,
-        diff_base,
-        token_budget,
-        token_estimate: TOKEN_PLACEHOLDER,
-        truncated: false,
-        active_decisions: Vec::new(),
-        do_not_follow: Vec::new(),
-    };
+    let token_budget = bundle.token_budget;
 
     // Trim long path echoes before dropping decision records or guardrails.
     while !bundle.queried_paths.is_empty() && estimate_tokens(&bundle) > token_budget {
@@ -1000,6 +1033,7 @@ mod tests {
             &ContextQuery {
                 paths: vec!["src/payments/retry.rs".to_string()],
                 diff_base: None,
+                as_of: None,
                 token_budget: 800,
             },
         )
@@ -1066,6 +1100,7 @@ mod tests {
             &ContextQuery {
                 paths: vec!["src/lib.rs".to_string()],
                 diff_base: None,
+                as_of: None,
                 token_budget: 120,
             },
         )
@@ -1102,6 +1137,7 @@ mod tests {
             &ContextQuery {
                 paths: vec!["src/ledger.rs".to_string()],
                 diff_base: None,
+                as_of: None,
                 token_budget: 600,
             },
         )
@@ -1163,6 +1199,7 @@ mod tests {
                 &ContextQuery {
                     paths: vec!["src/service.rs".to_string()],
                     diff_base: None,
+                    as_of: None,
                     token_budget: budget,
                 },
             ).expect("resolve");

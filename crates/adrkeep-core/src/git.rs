@@ -135,6 +135,20 @@ impl GitClient {
         }
     }
 
+    /// Resolves `when` to a commit: a `YYYY-MM-DD` date is the last commit of `HEAD` made on or
+    /// before that day, anything else is a ref. `None` when the history starts after the date.
+    pub fn commit_as_of(&self, when: &str) -> Result<Option<String>, GitError> {
+        if crate::parser::lines::is_valid_iso_date(when) {
+            let before = format!("--before={when}T23:59:59");
+            let commit = self.run_args(["rev-list", "-1", "--first-parent", &before, "HEAD"])?;
+            return Ok(Some(commit).filter(|c| !c.is_empty()));
+        }
+        validate_git_ref(when)?;
+        let commit = format!("{when}^{{commit}}");
+        self.run_args(["rev-parse", "--verify", "--quiet", &commit])
+            .map(Some)
+    }
+
     /// Lists files under `dir` (relative to the working directory) in the tree of `commit`.
     pub fn list_files_at(&self, commit: &str, dir: &str) -> Result<Vec<String>, GitError> {
         // `-z` keeps paths verbatim; without it git quotes non-ASCII names.

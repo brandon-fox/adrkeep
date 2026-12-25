@@ -5,7 +5,7 @@
 //! `adrkeep-mcp` exposes `adrkeep-core` to AI coding assistants with **zero async
 //! runtimes, HTTP servers, or outbound network access** (`ADR-0003`):
 //!
-//! - **12 Tools (`tools.rs`):** `adr_capabilities`, `adr_get`, `adr_list`,
+//! - **13 Tools (`tools.rs`):** `adr_capabilities`, `adr_get`, `adr_list`,
 //!   `adr_list_templates`, `adr_propose`, `adr_accept`, `adr_reject`,
 //!   `adr_deprecate`, `adr_supersede`, `adr_audit`, `adr_context_for_paths`, and
 //!   `adr_search`.
@@ -277,7 +277,7 @@ mod tests {
 
         let list = send_rpc(&server, 2, "tools/list", json!({}));
         let tools = list["result"]["tools"].as_array().expect("tools array");
-        assert_eq!(tools.len(), 12);
+        assert_eq!(tools.len(), 13);
         for required in [
             "adr_capabilities",
             "adr_get",
@@ -291,6 +291,7 @@ mod tests {
             "adr_audit",
             "adr_context_for_paths",
             "adr_search",
+            "adr_graph",
         ] {
             assert!(
                 tools.iter().any(|t| t["name"] == required),

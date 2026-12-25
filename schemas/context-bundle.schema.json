@@ -20,6 +20,10 @@
     "diff_base": {
       "type": ["string", "null"]
     },
+    "as_of_commit": {
+      "type": "string",
+      "description": "Commit the records were read from. Present only with --as-of."
+    },
     "token_budget": {
       "type": "integer",
       "minimum": 100

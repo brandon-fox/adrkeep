@@ -105,3 +105,15 @@ fn manifests_name_the_adrkeep_plugin() {
         .join("integrations/gemini-extension/GEMINI.md")
         .exists());
 }
+
+/// Exit code 2 from a `PreToolUse` hook blocks the edit, and clap exits 2 for a flag that an
+/// older adrkeep does not know.
+#[test]
+fn plugin_hook_cannot_block_an_edit() {
+    let hooks = read_json("integrations/claude-plugin/hooks/hooks.json");
+    let command = hooks["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        .as_str()
+        .unwrap();
+    assert!(command.starts_with("adrkeep context --hook"), "{command}");
+    assert!(command.ends_with("|| exit 0"), "{command}");
+}
