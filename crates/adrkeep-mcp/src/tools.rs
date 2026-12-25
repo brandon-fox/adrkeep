@@ -232,8 +232,7 @@ fn call_adr_audit(server: &McpServer, id: Value, arguments: &Value) -> RpcRespon
         &AuditOptions {
             mode,
             fix: bool_flag("fix"),
-            today: None,
-            base: None,
+            ..AuditOptions::default()
         },
     ) {
         Ok(rep) => tool_json(id, &rep),

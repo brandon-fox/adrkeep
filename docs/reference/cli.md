@@ -35,7 +35,7 @@ Commands:
   pre-merge-checks  Legacy git-adr pre-merge ADR gate (blocks proposed / XXXX- drafts with ADR006)
   context           Query active ADRs and do_not_follow guardrails for paths or git diff
   commit            Stage and commit ADR files with a standardized git-adr commit message
-  helper            Legacy pyadr/git-adr helper utilities (title-slug, title-lowercase, sync-filename)
+  helper            Legacy pyadr/git-adr helper utilities (slug, lowercase, sync-filename, commit-message and branch-title take an ADR file; title-slug and title-lowercase take text)
   help              Print this message or the help of the given subcommand(s)
 
 Options:
@@ -107,8 +107,10 @@ Arguments:
   [ARGS]...  Optional subcommand (list|get|set) or legacy pyadr `<key> [<value>]`
 
 Options:
+  -l, --list                       List every setting (pyadr)
       --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+  -u, --unset                      Remove KEY from the legacy `.adr` file (pyadr and git-adr only)
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
@@ -233,6 +235,8 @@ Options:
       --mcp                        Merge adrkeep stdio MCP entry into .mcp.json without overwriting other servers
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
       --template <TEMPLATE>        ADR template (archetype) to record as `default_archetype`; see `adrkeep templates list`
+  -f, --force                      Erase the records directory and everything in it first (pyadr and git-adr only)
+  -a, --adr-only-repo              Record that the repository holds only ADRs, so commit messages start with `feat(adr):` (git-adr only)
   -h, --help                       Print help
 ```
 
@@ -263,7 +267,7 @@ Options:
       --affects <AFFECTS>            Affected file path glob pattern (repeatable)
       --stage                        Stage changed/removed ADR files in git
       --no-stage                     Skip automatic git staging (for git-adr persona)
-      --commit                       Create a standardized git commit for the ADR change
+  -c, --commit                       Create a standardized git commit for the ADR change
   -h, --help                         Print help
 ```
 
@@ -279,11 +283,12 @@ Arguments:
 
 Options:
       --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
-      --stage                      Stage changed/removed ADR files in git
-      --no-stage                   Skip automatic git staging (for git-adr persona)
+  -t, --toc                        Regenerate index.md after the change (pyadr)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
-      --commit                     Create a standardized git commit for the ADR change
+      --stage                      Stage changed/removed ADR files in git
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+      --no-stage                   Skip automatic git staging (for git-adr persona)
+  -c, --commit                     Create a standardized git commit for the ADR change
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
@@ -300,11 +305,12 @@ Arguments:
 
 Options:
       --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
-      --stage                      Stage changed/removed ADR files in git
-      --no-stage                   Skip automatic git staging (for git-adr persona)
+  -t, --toc                        Regenerate index.md after the change (pyadr)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
-      --commit                     Create a standardized git commit for the ADR change
+      --stage                      Stage changed/removed ADR files in git
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+      --no-stage                   Skip automatic git staging (for git-adr persona)
+  -c, --commit                     Create a standardized git commit for the ADR change
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
@@ -326,7 +332,7 @@ Options:
       --stage                      Stage changed/removed ADR files in git
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --no-stage                   Skip automatic git staging (for git-adr persona)
-      --commit                     Create a standardized git commit for the ADR change
+  -c, --commit                     Create a standardized git commit for the ADR change
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
@@ -349,7 +355,7 @@ Options:
       --stage                      Stage changed/removed ADR files in git
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --no-stage                   Skip automatic git staging (for git-adr persona)
-      --commit                     Create a standardized git commit for the ADR change
+  -c, --commit                     Create a standardized git commit for the ADR change
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
@@ -498,10 +504,11 @@ Options:
       --repo-root <REPO_ROOT>      Repository root path (defaults to the git top-level directory, or the current directory outside git or when it holds its own `.adr.toml` / `.adr`)
       --pre-merge                  Fail on proposed / XXXX- draft ADRs (ADR006)
       --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
-      --fix                        Auto-fix ADR002 filename-slug drift before auditing
       --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
-      --deny-warnings              Fail with exit code 1 if any non-grandfathered warnings exist
+  -p, --no-proposed                Add the ADR006 draft check to any mode, such as `pyadr check-adr-repo --no-proposed`
+      --fix                        Auto-fix ADR002 filename-slug drift before auditing
   -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
+      --deny-warnings              Fail with exit code 1 if any non-grandfathered warnings exist
       --format <FORMAT>            Output format (text|json|sarif|github) [default: text]
       --base <BASE>                Git ref to diff accepted ADRs against: in-place edits since its merge-base with HEAD fail ADR013
   -h, --help                       Print help
@@ -550,7 +557,7 @@ Stage and commit ADR files with a standardized git-adr commit message
 Usage: adrkeep commit [OPTIONS] <ACTION> [PATHS]...
 
 Arguments:
-  <ACTION>    ADR action label (e.g. propose, accept, supersede)
+  <ACTION>    ADR action label (e.g. propose, accept, supersede), or the ADR file itself when it is the only argument (git-adr)
   [PATHS]...  ADR file paths to stage and commit
 
 Options:
@@ -565,7 +572,7 @@ Options:
 ### `adrkeep helper`
 
 ```text
-Legacy pyadr/git-adr helper utilities (title-slug, title-lowercase, sync-filename)
+Legacy pyadr/git-adr helper utilities (slug, lowercase, sync-filename, commit-message and branch-title take an ADR file; title-slug and title-lowercase take text)
 
 Usage: adrkeep helper [OPTIONS] [ARGS]...
 

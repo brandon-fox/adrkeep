@@ -39,6 +39,8 @@ use template_rules::{
 /// Options configuring an [`run_audit`] pass.
 #[derive(Debug, Clone)]
 pub struct AuditOptions {
+    /// Also run the `ADR006` draft blocker when `mode` would not (pyadr's `--no-proposed`).
+    pub no_proposed: bool,
     /// Execution mode (`Full`, `PreMerge`, or `CompatPyadr`).
     pub mode: AuditMode,
     /// When `true`, repairs `ADR002` filename/title-slug drift before auditing.
@@ -52,6 +54,7 @@ pub struct AuditOptions {
 impl Default for AuditOptions {
     fn default() -> Self {
         Self {
+            no_proposed: false,
             mode: AuditMode::Full,
             fix: false,
             today: None,
@@ -148,7 +151,7 @@ pub fn run_audit(
 
     for doc in &docs {
         check_adr002(doc, cfg, !is_compat, &mut findings);
-        if is_pre_merge {
+        if is_pre_merge || opts.no_proposed {
             check_adr006(doc, &mut findings);
         }
         if !is_compat {

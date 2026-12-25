@@ -73,6 +73,7 @@ pub(crate) fn run_templates_show(ctx: CmdContext<'_>, name: &str) -> ExitCode {
 pub(crate) struct AuditCliFlags<'a> {
     pub(crate) compat_pyadr: bool,
     pub(crate) pre_merge: bool,
+    pub(crate) no_proposed: bool,
     pub(crate) fix: bool,
     pub(crate) deny_warnings: bool,
     pub(crate) format: &'a str,
@@ -131,6 +132,7 @@ pub(crate) fn run_audit_cmd(
         ctx.cfg,
         &AuditOptions {
             mode,
+            no_proposed: flags.no_proposed,
             fix: flags.fix,
             today: None,
             base: flags.base.map(str::to_string),

@@ -7,10 +7,11 @@
 1. **Zero Config Changes Required:** `adrkeep` reads legacy `.adr` INI (`[adr]` `records-dir = ...`) and `.git/config` sections natively.
 2. **Format-Preserving Updates (`Invariant I4`):** Mutating a Format v1 (`MADR 2.1.2`) ADR via `accept`, `reject`, `deprecate`, or `supersede` patches only `* Status:`, `* Date:`, and `* Supersedes:` bullets in place—leaving prose, bullet style (`*` vs `-`), and CRLF/LF line endings intact.
 3. **pyadr Global Options Accepted:** `-n`/`--no-interaction` (same as `--non-interactive`), `-q`/`--quiet`, `-v`/`-vv`/`-vvv`/`--verbose`, `--ansi`, and `--no-ansi` work before or after any command, so existing scripts keep running. Only `-n` changes behavior; the rest have no effect.
-4. **Bug Fixes Over Upstream `pyadr`:**
+4. **Checked Against Real pyadr:** Recorded pyadr 0.19.0 sessions covering every `pyadr` and `git-adr` command and option replay against `adrkeep` in CI. Exit status, helper and `config` output, records, `.adr`, branches and commits have to match, apart from the [differences listed below](#differences-from-pyadr-worth-knowing).
+5. **Bug Fixes Over Upstream `pyadr`:**
    * `pyadr toc` (`adrkeep index`) renders `Proposed Records` cleanly alongside accepted, superseded, deprecated, and rejected sections.
    * `pyadr check-adr-repo` (`adrkeep audit --compat-pyadr`) permits `XXXX-` drafts while still enforcing `ADR001`, `ADR002` (status/prefix), `ADR003`, and `ADR009`.
-   * `deprecate`, `supersede`, and `git-adr commit` are implemented end-to-end.
+   * `deprecate` and `supersede` are implemented end-to-end.
 
 ---
 
@@ -18,17 +19,21 @@
 
 | Legacy Command | `adrkeep` Equivalent | Notes |
 | :--- | :--- | :--- |
-| `pyadr init` / `git adr init` | `adrkeep init [--format v1]` | `pyadr`/`git-adr` personas default to Format v1 unless `.adr.toml` exists; `git-adr init` runs `git init` if needed |
+| `pyadr init` / `git adr init` | `adrkeep init [--format v1]` | `pyadr`/`git-adr` personas default to Format v1 unless `.adr.toml` exists; `git-adr init` runs `git init` if needed and commits the new files. `--force` and `--adr-only-repo` work as in pyadr |
 | `pyadr new "Title"` | `adrkeep propose "Title"` | Auto-detects Format v1 repos and uses the built-in `legacy-madr2` template (like `pyadr`, a repo `template.md` is not read) |
 | `git adr new "Title"` | `adrkeep propose "Title" --branch --stage` | Creates `adr/propose-<slug>` from `base_branch` and stages file |
-| `pyadr accept [<target>]` | `adrkeep accept [<target>]` | Auto-resolves sole `proposed` ADR if target is omitted |
+| `pyadr accept <file> [--toc]` | `adrkeep accept [<target>] [--toc]` | Auto-resolves sole `proposed` ADR if target is omitted |
+| `git adr accept <file> [--toc] [--commit]` | `adrkeep accept [<target>] --commit` | `git-adr` keeps pyadr's commit message, `docs(adr): [accepted] 0002-use-valkey` |
+| `git adr commit <file>` | `adrkeep commit <file>` | Same message rules |
 | `pyadr reject [<target>]` | `adrkeep reject [<target>]` | Promotes to sequential `NNNN-<slug>.md` with status `rejected` |
 | `pyadr deprecate <id>` | `adrkeep deprecate <id> [--reason "..."]` | Newly implemented (was missing upstream) |
 | `pyadr supersede <old> <new>` | `adrkeep supersede <old> <new> [--accept]` | Newly implemented with DAG cycle detection and atomic write |
 | `pyadr toc` | `adrkeep index [--mermaid]` | Fixed `Proposed Records` rendering |
-| `pyadr check-adr-repo` | `adrkeep audit --compat-pyadr` | Permits `XXXX-` drafts |
+| `pyadr check-adr-repo [--no-proposed]` | `adrkeep audit --compat-pyadr [--no-proposed]` | Permits `XXXX-` drafts unless `--no-proposed` |
 | `git adr pre-merge-checks` | `adrkeep audit --pre-merge` | Blocks `proposed` / `XXXX-` drafts with `ADR006` |
-| `pyadr helper title-slug ...` | `adrkeep helper title-slug ...` | Also supports `title-lowercase` and `sync-filename` |
+| `pyadr helper slug\|lowercase\|sync-filename <file>` | `adrkeep helper ...` | `helper title-slug` and `title-lowercase` do the same for title text |
+| `git adr helper commit-message\|branch-title <file>` | `adrkeep helper ...` | Same output as pyadr |
+| `pyadr config [--list] [--unset] [KEY [VALUE]]` | `adrkeep config [list \| get KEY \| set KEY VALUE]` | Under the `pyadr` and `git-adr` names it reads and writes `.adr` |
 
 ---
 
@@ -86,6 +91,10 @@ Records with ID `<= 0045` have `ADR002` (slug drift), `ADR004`, `ADR005`, and `A
 
 ## Differences from `pyadr` Worth Knowing
 
-* `pyadr new` uses `adrkeep`'s built-in MADR template. Like `pyadr`, it does not read a repo `template.md`.
+* `pyadr new` uses `adrkeep`'s built-in template, which is shorter than pyadr's. Like `pyadr`, it does not read a repo `template.md`.
+* `pyadr init` writes one starting record and an `index.md`; pyadr writes two records and no index, so its first accepted ADR is `0002`. Running `init` again keeps the existing records instead of failing.
+* `check-adr-repo` permits `XXXX-` drafts, and `git-adr pre-merge-checks` also fails on unfilled template text (`ADR005`).
+* `git-adr new` names its branch `adr/propose-<slug>`; pyadr uses `adr-propose-<slug>`.
+* `index.md` has its own layout, lists proposed records, and is refreshed by every lifecycle command.
 * Slugs transliterate letters such as `ß`, `ø`, and `æ` (`Straße` gives `strasse`), as `python-slugify` does.
 * Converting Format v1 records to YAML frontmatter (`adrkeep migrate`) is deferred past v0.1 and not supported yet. Format v1 repositories are fully supported as they are.

@@ -43,6 +43,11 @@ def _(world, needle):
 
 # --- JSON values by dotted path ----------------------------------------------
 
+@then(P("stderr contains {needle:q}"))
+def _(world, needle):
+    assert needle in world.last.stderr, str(world.last)
+
+
 @then(P("JSON path {path:q} equals string {expected:q}"))
 @then(P("the JSON path {path:q} equals {expected:q}"))
 def _(world, path, expected):

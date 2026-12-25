@@ -8,6 +8,7 @@ pytest_plugins = [
     "steps.files",
     "steps.git",
     "steps.mcp",
+    "steps.pyadr_golden",
 ]
 
 

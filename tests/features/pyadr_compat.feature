@@ -115,3 +115,47 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     When I invoke the binary as "pyadr" with args "helper title-slug Use Postgres -n --no-ansi"
     Then the command exits with code 0
     And stdout equals line "use-postgres"
+
+  @issue-65 @req:packaging-and-compat/erasing-records-needs-a-pyadr-name-and-a-safe-target
+  Scenario: init --force is refused for the native name
+    Given a repository with a proposed ADR "docs/adr/XXXX-draft-decision.md"
+    When I run "adrkeep init --force"
+    Then the command exits with code 2
+    And stderr contains "only for `pyadr` and `git-adr`"
+    And file "docs/adr/XXXX-draft-decision.md" exists
+
+  @issue-65 @req:packaging-and-compat/erasing-records-needs-a-pyadr-name-and-a-safe-target
+  Scenario: init --force never erases the repository root
+    Given an isolated repository directory with file ".adr" containing:
+      """
+      [adr]
+      records-dir = .
+      """
+    And file "src/app.py" containing:
+      """
+      print("keep me")
+      """
+    When I run "pyadr init --force"
+    Then the command exits with code 2
+    And stderr contains "repository root"
+    And file "src/app.py" exists
+
+  @issue-65 @req:packaging-and-compat/erasing-records-needs-a-pyadr-name-and-a-safe-target
+  Scenario: init --force checks its other options before erasing
+    Given a repository with a proposed ADR "docs/adr/XXXX-draft-decision.md"
+    When I run "pyadr init --force --template no-such-template"
+    Then the command exits with code 2
+    And file "docs/adr/XXXX-draft-decision.md" exists
+
+  @issue-196 @req:packaging-and-compat/recorded-pyadr-sessions-replay-identically
+  Scenario: A helper refuses a file whose name and title disagree
+    Given an isolated repository directory with file "docs/adr/XXXX-old-name.md" containing:
+      """
+      # New Name
+
+      * Status: proposed
+      * Date: 2026-01-01
+      """
+    When I run "git-adr helper commit-message docs/adr/XXXX-old-name.md"
+    Then the command exits with code 2
+    And stderr contains "correct title slug ('new-name')"
