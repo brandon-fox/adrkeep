@@ -261,6 +261,15 @@ fn call_adr_context_for_paths(server: &McpServer, id: Value, arguments: &Value) 
         },
         None => DEFAULT_TOKEN_BUDGET,
     };
+    // A dropped `as_of` would answer about today, so a wrong type is an error.
+    for key in ["diff_base", "as_of"] {
+        if arguments
+            .get(key)
+            .is_some_and(|v| !v.is_null() && !v.is_string())
+        {
+            return tool_text(id, format!("Argument '{key}' must be a string"), true);
+        }
+    }
     let query = ContextQuery {
         paths: string_list_arg(arguments, "paths"),
         diff_base: opt_str_arg(arguments, "diff_base").map(ToString::to_string),

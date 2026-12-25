@@ -103,15 +103,19 @@ An active decision in the context bundle SHALL list the accepted decisions that 
 
 ### Requirement: Context as of a past date or ref
 
-`adrkeep context --as-of <YYYY-MM-DD|ref>` and the `as_of` argument of `adr_context_for_paths` SHALL take the records from the last commit on or before that day, or from that ref, and report it as `as_of_commit`. Paths and source citations stay today's. A date before the first commit or an unknown ref MUST fail without a bundle, and `--diff` MUST be refused with it.
+`adrkeep context --as-of <YYYY-MM-DD|ref>` and the `as_of` argument of `adr_context_for_paths` SHALL take the records from the last commit on or before that day, or from that ref, and report it as `as_of_commit`. Paths and source citations stay today's. A date before the first commit or an unknown ref MUST fail without a bundle, and a diff base MUST be refused with it.
 
 #### Scenario: Decision that was replaced later
 - **WHEN** `0002` superseded `0001` in a commit of 2026-06-01 and `adrkeep context --as-of 2026-01-31 --json` runs
 - **THEN** `data.active_decisions` contains only `0001`
 
+#### Scenario: Records directory that moved later
+- **WHEN** the records moved from `docs/adr` to `decisions` after the requested date, and neither the command line nor the environment names a directory
+- **THEN** the records come from the directory that commit's settings files name
+
 ### Requirement: Pre-edit hook names the governing decisions
 
-`adrkeep context --hook` SHALL read a Claude Code `PreToolUse` event on stdin and answer with the decisions covering `tool_input.file_path` as `hookSpecificOutput.additionalContext`. It MUST exit `0` and MUST NOT allow or refuse the edit, and MUST print nothing when no decision matches, the file is outside the repository, or the event is unreadable. The Claude Code plugin SHALL register it for file edits.
+`adrkeep context --hook` SHALL read a Claude Code `PreToolUse` event on stdin and answer with the decisions covering `tool_input.file_path` as `hookSpecificOutput.additionalContext`. It MUST exit `0` and MUST NOT allow or refuse the edit, and MUST print nothing when no decision matches, the file is outside the repository, or the event is unreadable. `--json`, which asks for the envelope, MUST be refused with it. The Claude Code plugin SHALL register it for file edits.
 
 #### Scenario: Agent edits a governed file
 - **WHEN** the event names a file covered by accepted `0042`

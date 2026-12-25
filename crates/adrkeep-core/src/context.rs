@@ -101,6 +101,14 @@ pub fn resolve_context(
         });
     }
 
+    if query.as_of.is_some() && query.diff_base.is_some() {
+        return Err(LifecycleError::InvalidInput {
+            message: "A past date or ref cannot be used with a diff base.".to_string(),
+            hint: "Ask for one of them: `as_of` for past decisions, or a diff of today's changes."
+                .to_string(),
+        });
+    }
+
     let queried_paths = collect_queried_paths(repo_root, query)?;
     let (records, as_of_commit) = match query.as_of.as_deref() {
         Some(when) => {
@@ -152,7 +160,14 @@ fn records_as_of(
             message: format!("The git history starts after {when}."),
             hint: "Pass a later date, or fetch the full history of a shallow clone.".to_string(),
         })?;
-    let dir = cfg.records_dir.trim_end_matches('/');
+    let records_dir =
+        cfg.records_dir_at(&git, &commit)
+            .map_err(|err| LifecycleError::InvalidInput {
+                message: format!("The settings of commit {commit} are not valid: {err}"),
+                hint: "Pass `--records-dir` with the directory that held the records then."
+                    .to_string(),
+            })?;
+    let dir = records_dir.trim_end_matches('/');
     let mut records = Vec::new();
     for path in git.list_files_at(&commit, dir)? {
         let file = Path::new(&path);

@@ -52,6 +52,69 @@ Feature: How decisions came about, for agents
       | --as-of=--all                    | 2    | --all                       |
       | --as-of 2026-01-15 --diff HEAD   | 2    | cannot be used with         |
 
+  @issue-202 @req:agent-context-mcp/context-as-of-a-past-date-or-ref
+  Scenario: The records moved to another directory since
+    Given an initialized v2 repository
+    And an accepted ADR "0002" affecting "src/**"
+    And everything is committed on 2026-01-15
+    When I run git "mv docs/adr decisions"
+    And a file ".adr.toml" with contents:
+      """
+      [adr]
+      records_dir = "decisions"
+      """
+    And everything is committed on 2026-06-01
+    And I run "adrkeep context src/cache.py --as-of 2026-01-31"
+    Then the command exits with code 0
+    And stdout contains "Decisions as of commit: "
+    And stdout contains "docs/adr/0002"
+    When I run "adrkeep --records-dir decisions context src/cache.py --as-of 2026-01-31"
+    Then the command exits with code 0
+    And stdout does not contain "0002"
+
+  @issue-202 @req:agent-context-mcp/context-as-of-a-past-date-or-ref
+  Scenario: Past settings that cannot be read give an error
+    Given an initialized v2 repository
+    And file ".adr.toml" containing:
+      """
+      [adr
+      """
+    And everything is committed on 2026-01-15
+    When a file ".adr.toml" with contents:
+      """
+      """
+    And I run "adrkeep context src/cache.py --as-of 2026-01-31"
+    Then the command exits with code 2
+    And stderr contains "are not valid"
+
+  @issue-202 @req:agent-context-mcp/context-as-of-a-past-date-or-ref
+  Scenario: Past decisions over MCP
+    Given an initialized v2 repository
+    And an accepted ADR "0002" affecting "src/**"
+    And everything is committed on 2026-01-15
+    And an accepted ADR "0003" affecting "src/**"
+    When I stream JSON-RPC requests to "adrkeep mcp" without network:
+      """
+      {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"adr_context_for_paths","arguments":{"paths":["src/a.py"],"as_of":"2026-01-31"}}}
+      {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"adr_context_for_paths","arguments":{"paths":["src/a.py"],"as_of":"2026-01-31","diff_base":"main"}}}
+      {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"adr_context_for_paths","arguments":{"paths":["src/a.py"],"as_of":20260131}}}
+      """
+    Then the past decisions in MCP response 1 are "0002"
+    And MCP response 2 contains text "cannot be used with"
+    And MCP response 3 contains text "'as_of' must be a string"
+
+  @issue-203 @req:agent-context-mcp/pre-edit-hook-names-the-governing-decisions
+  Scenario Outline: The hook has its own output format, so "<arguments>" is refused
+    Given an initialized v2 repository
+    When I run "adrkeep <arguments>"
+    Then the command exits with code 2
+    And stdout contains "cannot be used with --json"
+
+    Examples:
+      | arguments             |
+      | context --hook --json |
+      | --json context --hook |
+
   @issue-203 @req:agent-context-mcp/pre-edit-hook-names-the-governing-decisions
   Scenario: An agent that edits a governed file is told the decision
     Given an initialized v2 repository

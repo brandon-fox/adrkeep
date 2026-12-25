@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use adrkeep_core::config::ResolvedConfig;
 use adrkeep_core::context::{resolve_context, ContextQuery};
 use adrkeep_core::impact::{inspect_impact, ImpactReport};
+use adrkeep_core::lifecycle::LifecycleError;
 use adrkeep_core::lineage::load_graph_around;
 use adrkeep_core::models::{CliEnvelope, ContextBundle};
 use adrkeep_core::text::terminal_safe;
@@ -49,9 +50,16 @@ pub(crate) fn run_context(
 }
 
 /// Answers a Claude Code `PreToolUse` event for `Edit` or `Write`: the governing decisions become
-/// context for the agent, and the edit itself is neither allowed nor refused. Always succeeds,
-/// because exit code `2` would block the edit; without a matching decision it says nothing.
+/// context for the agent, and the edit itself is neither allowed nor refused. Always succeeds
+/// when called as documented, because exit code `2` would block the edit; without a matching decision it says nothing.
 pub(crate) fn run_context_hook(ctx: CmdContext<'_>) -> ExitCode {
+    if ctx.json_mode {
+        let refused = LifecycleError::InvalidInput {
+            message: "--hook cannot be used with --json.".to_string(),
+            hint: "Drop `--json`: the hook answers in the format Claude Code expects.".to_string(),
+        };
+        return emit_diagnostics("context", 2, true, vec![refused.to_diagnostic()]);
+    }
     let mut event = String::new();
     let answer = std::io::stdin()
         .read_to_string(&mut event)

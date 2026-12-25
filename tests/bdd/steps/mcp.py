@@ -100,6 +100,13 @@ def _(world, n, edge, nodes):
     assert " ".join(node["id"] for node in graph["nodes"]) == nodes, graph
 
 
+@then(P("the past decisions in MCP response {n:d} are {ids:q}"))
+def _(world, n, ids):
+    bundle = json.loads(responses(world)[n - 1]["result"]["content"][0]["text"])
+    assert bundle["as_of_commit"], bundle
+    assert " ".join(d["id"] for d in bundle["active_decisions"]) == ids, bundle
+
+
 @when(P("a coding agent is about to edit {rel:q}"))
 def _(world, rel):
     event = {"hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": {"file_path": str(world.repo / rel)}}

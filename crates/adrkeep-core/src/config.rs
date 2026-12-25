@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use thiserror::Error;
 
+use crate::git::GitClient;
 use crate::models::{ConfigSource, IdStrategy, ResolvedConfigSummary};
 
 /// Errors produced while loading or validating repository configuration files.
@@ -178,7 +179,7 @@ impl ResolvedConfig {
 
         let mut cfg = Self {
             repo_root: canonical_root.to_string_lossy().into_owned(),
-            records_dir: "docs/adr".to_string(),
+            records_dir: DEFAULT_RECORDS_DIR.to_string(),
             config_source: ConfigSource::Default,
             id_strategy: IdStrategy::DraftXxxx,
             default_archetype: "default".to_string(),
@@ -192,79 +193,47 @@ impl ResolvedConfig {
             adr_only_repo: false,
         };
 
-        // 6. `adr-tools`: the directory named in `.adr-dir`, or its default `doc/adr` when that
-        // exists and `docs/adr` does not.
-        if let Ok(raw) = fs::read_to_string(repo_root.join(ADR_DIR_FILE)) {
-            let dir = raw.trim().trim_end_matches('/');
-            if !dir.is_empty() {
-                cfg.records_dir = dir.to_string();
-                cfg.config_source = ConfigSource::AdrDir;
+        let on_disk = |name: &str| {
+            let path = repo_root.join(name);
+            if !path.is_file() {
+                return Ok(None);
             }
-        } else if repo_root.join("doc/adr").is_dir() && !repo_root.join("docs/adr").exists() {
-            cfg.records_dir = "doc/adr".to_string();
-            cfg.config_source = ConfigSource::AdrDir;
-        }
-
-        // 5. Lowest-tier `.git/config` INI used by `git-adr` (parsed directly so config
-        // loading works even without spawning a `git` subprocess).
-        for git_config_path in git_config_files(repo_root) {
-            if let Ok(raw) = fs::read_to_string(&git_config_path) {
-                if apply_legacy_ini(&mut cfg, &raw)? {
-                    cfg.config_source = ConfigSource::LegacyIni;
-                }
-            }
-        }
-
-        // 4. Legacy `.adr` INI (overrides `.git/config`, matches pyadr)
-        let ini_path = repo_root.join(".adr");
-        if ini_path.is_file() {
-            let raw = fs::read_to_string(&ini_path).map_err(|source| ConfigError::Io {
-                path: ini_path.display().to_string(),
-                source,
-            })?;
-            apply_legacy_ini(&mut cfg, &raw)?;
-            cfg.config_source = ConfigSource::LegacyIni;
-        }
-
-        // 3. `pyproject.toml` under `[tool.adr]`
-        let pyproject_path = repo_root.join("pyproject.toml");
-        if pyproject_path.is_file() {
-            let raw = fs::read_to_string(&pyproject_path).map_err(|source| ConfigError::Io {
-                path: pyproject_path.display().to_string(),
-                source,
-            })?;
-            let parsed: PyprojectToml =
-                toml::from_str(&raw).map_err(|source| ConfigError::Toml {
-                    path: pyproject_path.display().to_string(),
+            fs::read_to_string(&path)
+                .map(Some)
+                .map_err(|source| ConfigError::Io {
+                    path: path.display().to_string(),
                     source,
-                })?;
-            if let Some(adr_section) = parsed.tool.and_then(|t| t.adr) {
-                apply_toml_section(&mut cfg, adr_section)?;
-                cfg.config_source = ConfigSource::Pyproject;
-            }
-        }
-
-        // 2. `.adr.toml` at repository root
-        let adr_toml_path = repo_root.join(".adr.toml");
-        if adr_toml_path.is_file() {
-            let raw = fs::read_to_string(&adr_toml_path).map_err(|source| ConfigError::Io {
-                path: adr_toml_path.display().to_string(),
-                source,
-            })?;
-            let parsed: AdrTomlFile = toml::from_str(&raw).map_err(|source| ConfigError::Toml {
-                path: adr_toml_path.display().to_string(),
-                source,
-            })?;
-            if let Some(section) = parsed.extract_section() {
-                apply_toml_section(&mut cfg, section)?;
-                cfg.config_source = ConfigSource::Toml;
-            }
-        }
+                })
+        };
+        apply_settings_files(&mut cfg, repo_root, on_disk, |dir| {
+            repo_root.join(dir).is_dir()
+        })?;
 
         // 1. Environment variable overrides (`ADR_*`)
         apply_env(&mut cfg, env_overrides)?;
 
         Ok(cfg)
+    }
+
+    /// The records directory as the settings files of `commit` named it, so that a repository
+    /// that moved its records can still be asked about the time before. A directory given on the
+    /// command line or in the environment is kept.
+    pub fn records_dir_at(&self, git: &GitClient, commit: &str) -> Result<String, ConfigError> {
+        if matches!(self.config_source, ConfigSource::Cli | ConfigSource::Env) {
+            return Ok(self.records_dir.clone());
+        }
+        let mut past = self.clone();
+        past.records_dir = DEFAULT_RECORDS_DIR.to_string();
+        apply_settings_files(
+            &mut past,
+            Path::new(&self.repo_root),
+            |name| Ok(git.show_file_at(commit, name).ok()),
+            |dir| {
+                git.list_files_at(commit, dir)
+                    .is_ok_and(|files| !files.is_empty())
+            },
+        )?;
+        Ok(past.records_dir)
     }
 
     /// Checks the effective `records_dir` stays inside the repository root.
@@ -598,6 +567,74 @@ struct PyprojectToml {
 struct PyprojectTool {
     adr: Option<TomlAdrSection>,
 }
+
+/// Applies the settings files of a repository, lowest precedence first. `read` returns the text
+/// of a file at the repository root and `has_dir` tells whether a directory exists, so the files
+/// can come from the working tree or from a commit.
+fn apply_settings_files(
+    cfg: &mut ResolvedConfig,
+    repo_root: &Path,
+    read: impl Fn(&str) -> Result<Option<String>, ConfigError>,
+    has_dir: impl Fn(&str) -> bool,
+) -> Result<(), ConfigError> {
+    // 6. `adr-tools`: the directory named in `.adr-dir`, or its default `doc/adr` when that
+    // exists and `docs/adr` does not.
+    if let Ok(Some(raw)) = read(ADR_DIR_FILE) {
+        let dir = raw.trim().trim_end_matches('/');
+        if !dir.is_empty() {
+            cfg.records_dir = dir.to_string();
+            cfg.config_source = ConfigSource::AdrDir;
+        }
+    } else if has_dir("doc/adr") && !has_dir(DEFAULT_RECORDS_DIR) {
+        cfg.records_dir = "doc/adr".to_string();
+        cfg.config_source = ConfigSource::AdrDir;
+    }
+
+    // 5. Lowest-tier `.git/config` INI used by `git-adr` (parsed directly so config
+    // loading works even without spawning a `git` subprocess). It has no history.
+    for git_config_path in git_config_files(repo_root) {
+        if let Ok(raw) = fs::read_to_string(&git_config_path) {
+            if apply_legacy_ini(cfg, &raw)? {
+                cfg.config_source = ConfigSource::LegacyIni;
+            }
+        }
+    }
+
+    // 4. Legacy `.adr` INI (overrides `.git/config`, matches pyadr)
+    if let Some(raw) = read(".adr")? {
+        apply_legacy_ini(cfg, &raw)?;
+        cfg.config_source = ConfigSource::LegacyIni;
+    }
+
+    let toml_error = |name: &str, source| ConfigError::Toml {
+        path: repo_root.join(name).display().to_string(),
+        source,
+    };
+
+    // 3. `pyproject.toml` under `[tool.adr]`
+    if let Some(raw) = read("pyproject.toml")? {
+        let parsed: PyprojectToml =
+            toml::from_str(&raw).map_err(|source| toml_error("pyproject.toml", source))?;
+        if let Some(adr_section) = parsed.tool.and_then(|t| t.adr) {
+            apply_toml_section(cfg, adr_section)?;
+            cfg.config_source = ConfigSource::Pyproject;
+        }
+    }
+
+    // 2. `.adr.toml` at repository root
+    if let Some(raw) = read(".adr.toml")? {
+        let parsed: AdrTomlFile =
+            toml::from_str(&raw).map_err(|source| toml_error(".adr.toml", source))?;
+        if let Some(section) = parsed.extract_section() {
+            apply_toml_section(cfg, section)?;
+            cfg.config_source = ConfigSource::Toml;
+        }
+    }
+    Ok(())
+}
+
+/// Where new repositories keep their records.
+const DEFAULT_RECORDS_DIR: &str = "docs/adr";
 
 /// Where `adr-tools` keeps the path of the records directory.
 const ADR_DIR_FILE: &str = ".adr-dir";
