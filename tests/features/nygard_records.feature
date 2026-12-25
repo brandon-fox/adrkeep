@@ -73,6 +73,28 @@ Feature: Read adr-tools repositories
       | command                     | code |
       | deprecate 0002 'Too costly' | 2    |
       | sync                        | 0    |
+      | link 0002 relates-to 0001   | 2    |
+
+  @issue-121 @req:dual-parser/nygard-records-are-read-never-written
+  Scenario: The amendments adr-tools writes are read
+    Given file "doc/adr/0003-cap-kafka.md" containing:
+      """
+      # 3. Cap Kafka
+
+      Date: 2021-01-01
+
+      ## Status
+
+      Accepted
+
+      Amends [2. Use Kafka](0002-use-kafka.md)
+
+      ## Decision
+
+      Keep one week of messages.
+      """
+    When I run "adrkeep graph"
+    Then stdout contains "ADR_0003 -->|amends| ADR_0002"
 
   @issue-152 @req:dual-parser/nygard-records-are-read-never-written
   Scenario: Superseding by hand is allowed after acceptance, changing the decision is not

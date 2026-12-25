@@ -27,7 +27,7 @@ def comment_body(context, blob_url, marker):
         return f"[{plain(record['id'])}]({blob_url}/{quote(record['path'])})"
 
     def amended(record):
-        ids = ", ".join(record.get("amended_by", []))
+        ids = plain(", ".join(record.get("amended_by", [])))
         return f" (amended by {ids})" if ids else ""
 
     active = [f"- {link(r)} {plain(r['title'])}{amended(r)}" for r in context["active_decisions"]]

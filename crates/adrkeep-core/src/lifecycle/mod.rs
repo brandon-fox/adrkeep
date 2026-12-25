@@ -1263,13 +1263,20 @@ pub fn link_adrs(
             hint: "Only a decision in force can be amended.".to_string(),
         });
     }
-    let raw = read_str(&from_path)?;
-    let patch = MutationPatch {
-        add_link: Some((kind.key(), to_id)),
-        ..Default::default()
+    let mut affected = Vec::new();
+    let present = match kind {
+        LinkKind::Amends => from.frontmatter.amends.contains(&to_id),
+        LinkKind::RelatesTo => from.frontmatter.relates_to.contains(&to_id),
     };
-    let updated = apply_patch(&raw, from.format_version, &patch, &from.file_path)?;
-    let mut affected = vec![atomic_write_rel(repo_root, &from_path, &updated)?];
+    if !present {
+        let raw = read_str(&from_path)?;
+        let patch = MutationPatch {
+            add_link: Some((kind.key(), to_id)),
+            ..Default::default()
+        };
+        let updated = apply_patch(&raw, from.format_version, &patch, &from.file_path)?;
+        affected.push(atomic_write_rel(repo_root, &from_path, &updated)?);
+    }
     let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
     affected.extend(index_path.clone());
     Ok(LifecycleReport {

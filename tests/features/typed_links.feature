@@ -43,6 +43,22 @@ Feature: Typed links between decisions
     Then stdout contains "ADR_0002 -.->|relates to| ADR_0003"
 
   @issue-197 @req:lifecycle-graph/typed-links-between-decisions
+  Scenario: Adding a link that is already there changes nothing
+    Given file "docs/adr/0004-by-hand.md" containing:
+      """
+      ---
+      status: accepted
+      date: 2026-02-01
+      relates_to: ['0002'] # written by hand
+      ---
+
+      # By hand
+      """
+    When I run "adrkeep link 0004 relates-to 0002"
+    Then the command exits with code 0
+    And the file "docs/adr/0004-by-hand.md" contains "['0002'] # written by hand"
+
+  @issue-197 @req:lifecycle-graph/typed-links-between-decisions
   Scenario Outline: "<command>" is refused
     Given file "docs/adr/0004-old-format.md" containing:
       """
@@ -51,8 +67,10 @@ Feature: Typed links between decisions
       * Status: rejected
       * Date: 2026-01-01
       """
-    When I run "adrkeep <command>"
+    When I run "adrkeep propose draft --non-interactive"
+    And I run "adrkeep <command>"
     Then the command exits with code <code>
+    And the file "docs/adr/XXXX-draft.md" does not contain "amends"
     And stderr contains "<reason>"
 
     Examples:
@@ -60,6 +78,7 @@ Feature: Typed links between decisions
       | link 0002 amends 0002     | 2    | cannot be linked to itself |
       | link 0004 relates-to 0002 | 2    | no field for links     |
       | link 0002 amends 0004     | 1    | rejected               |
+      | link 0002 amends draft    | 2    | has no number yet      |
 
   @issue-121 @req:lifecycle-graph/typed-links-between-decisions
   Scenario: A link to a missing record is a finding
