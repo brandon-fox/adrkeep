@@ -289,9 +289,9 @@ enum Commands {
         /// Git ref to diff accepted ADRs against: in-place edits since its merge-base with HEAD fail ADR013
         #[arg(long)]
         base: Option<String>,
-        /// Report only on files changed since --base; findings about the record set as a whole
-        /// (ADR001, ADR009, ADR012, ADR013, ADR014) always stay
-        #[arg(long, requires = "base")]
+        /// Report only on files changed since --base; findings that a change in another file can
+        /// cause (ADR001, ADR009 to ADR014) always stay
+        #[arg(long, requires = "base", conflicts_with = "fix")]
         changed_only: bool,
     },
 

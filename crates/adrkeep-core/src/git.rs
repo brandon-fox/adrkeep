@@ -584,6 +584,32 @@ mod tests {
     }
 
     #[test]
+    fn changed_paths_cover_unborn_unrelated_and_non_ascii() {
+        let dir = TempDir::new().expect("tempdir");
+        let git = GitClient::new(dir.path());
+        git.init("main").expect("git init");
+        for (key, value) in [("user.name", "t"), ("user.email", "t@example.invalid")] {
+            git.run_args(["config", key, value]).expect("config");
+        }
+        let write = |name: &str| fs::write(dir.path().join(name), name).expect("write");
+        write("old.md");
+        git.stage_paths(&[Path::new("old.md")]).expect("stage");
+        git.commit("chore: main").expect("commit");
+
+        // An orphan branch has no HEAD yet, and after its first commit no merge-base with main.
+        git.run_args(["checkout", "-q", "--orphan", "other"])
+            .expect("orphan");
+        write("gr\u{f6}\u{df}e.md");
+        write("untracked file.md");
+        git.stage_paths(&[Path::new("gr\u{f6}\u{df}e.md")])
+            .expect("stage");
+        let expected = ["gr\u{f6}\u{df}e.md", "untracked file.md"];
+        assert_eq!(git.diff_changed_paths("main").expect("unborn"), expected);
+        git.commit("chore: other").expect("commit");
+        assert_eq!(git.diff_changed_paths("main").expect("unrelated"), expected);
+    }
+
+    #[test]
     fn git_client_tags_cleanliness_and_commit_logs() {
         let dir = TempDir::new().expect("tempdir");
         let git = GitClient::new(dir.path());
