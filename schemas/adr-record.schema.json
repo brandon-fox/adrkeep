@@ -25,7 +25,7 @@
     "file_path": { "type": "string" },
     "format_version": {
       "type": "string",
-      "enum": ["v1_madr2", "v2_frontmatter"]
+      "enum": ["v1_madr2", "v2_frontmatter", "nygard"]
     },
     "title": { "type": "string" },
     "frontmatter": {

@@ -91,7 +91,7 @@
         "records_dir": { "type": "string" },
         "config_source": {
           "type": "string",
-          "enum": ["cli", "env", "toml", "pyproject", "legacy_ini", "default"]
+          "enum": ["cli", "env", "toml", "pyproject", "legacy_ini", "adr_dir", "default"]
         },
         "id_strategy": {
           "type": "string",

@@ -82,6 +82,10 @@ This creates:
 
 Teams that want `pyadr`'s MADR 2.1.2 format (Format v1) run `adrkeep init --format v1` or `pyadr init` instead.
 
+### Already using `adr-tools`?
+
+Run `adrkeep list` or `adrkeep audit` in the repository; there is nothing to convert (experimental). adrkeep finds the records through `.adr-dir` or in `doc/adr`, and reads their `## Status` section, supersession links included. It never rewrites them, so `accept`, `deprecate` and `supersede` refuse those files: edit the `## Status` section by hand. New records from `adrkeep propose` use YAML frontmatter and sit next to the old ones.
+
 ---
 
 ## 3. Propose, Inspect, and Accept an ADR

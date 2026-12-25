@@ -14,7 +14,8 @@ Settings layer from **lowest** to **highest** precedence:
 | 4 | `pyproject.toml` | `[tool.adr]` + `[tool.adr.audit]` | Ideal for Python projects already tracking tooling in `pyproject.toml` |
 | 5 | `.adr` INI | `[adr]` `records-dir = ...` | Legacy `pyadr` configuration format |
 | 6 | `.git/config` INI | `[adr]` or `[git-adr]` sections | Parsed directly by `adrkeep-core` without spawning `git` |
-| 7 (Lowest) | Built-in defaults | `records_dir = "docs/adr"`, `id_strategy = "draft-xxxx"`, `default_archetype = "default"` | Always available even in empty directories |
+| 7 | `.adr-dir` | One line with the path; without the file, `doc/adr` when it exists and `docs/adr` does not | How `adr-tools` repositories name their records directory (experimental) |
+| 8 (Lowest) | Built-in defaults | `records_dir = "docs/adr"`, `id_strategy = "draft-xxxx"`, `default_archetype = "default"` | Always available even in empty directories |
 
 Inspect the active resolved configuration and winning source at any time:
 

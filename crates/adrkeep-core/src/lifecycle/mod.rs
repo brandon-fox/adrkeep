@@ -974,7 +974,7 @@ pub fn transition_proposed(
         date: Some(today_iso()),
         ..Default::default()
     };
-    let updated = apply_patch(&raw, rec.format_version, &patch)?;
+    let updated = apply_patch(&raw, rec.format_version, &patch, &rec.file_path)?;
     // Write the numbered destination first, then unlink `XXXX-<slug>.md` so a crash
     // or disk error never leaves both files missing.
     let written = if dest_path == src_path {
@@ -1171,7 +1171,7 @@ pub fn deprecate_adr(
             .map(ToString::to_string),
         ..Default::default()
     };
-    let updated = apply_patch(&raw, rec.format_version, &patch)?;
+    let updated = apply_patch(&raw, rec.format_version, &patch, &rec.file_path)?;
     let mut affected = vec![atomic_write_rel(repo_root, &path, &updated)?];
     let primary = parse_adr_file(repo_root, &path)?;
 
@@ -1294,8 +1294,18 @@ fn supersede_adr_locked(
         ..Default::default()
     };
 
-    let old_updated = apply_patch(&old_raw, old_rec.format_version, &old_patch)?;
-    let new_updated = apply_patch(&new_raw, new_rec.format_version, &new_patch)?;
+    let old_updated = apply_patch(
+        &old_raw,
+        old_rec.format_version,
+        &old_patch,
+        &old_rec.file_path,
+    )?;
+    let new_updated = apply_patch(
+        &new_raw,
+        new_rec.format_version,
+        &new_patch,
+        &new_rec.file_path,
+    )?;
 
     // Stage both temp files in `records_dir` before persisting either target.
     ensure_inside_repo(repo_root, &old_path)?;
@@ -1446,7 +1456,10 @@ pub fn sync_filenames_for(
         } else {
             continue;
         };
-        let slug = if crate::slug::slug_matches_title(&rec.slug, &rec.title) {
+        // adr-tools names files by its own rules, so Nygard names are left alone.
+        let slug = if rec.format_version == FormatVersion::Nygard
+            || crate::slug::slug_matches_title(&rec.slug, &rec.title)
+        {
             rec.slug.clone()
         } else {
             crate::slug::title_slug(&rec.title)

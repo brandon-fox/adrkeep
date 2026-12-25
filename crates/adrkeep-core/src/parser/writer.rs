@@ -288,11 +288,17 @@ pub fn apply_patch(
     raw: &str,
     format: FormatVersion,
     patch: &MutationPatch,
+    file_path: &str,
 ) -> Result<String, ParseError> {
     let body = strip_bom(raw);
     let patched = match format {
         FormatVersion::V1Madr2 => patch_v1(body, patch),
         FormatVersion::V2Frontmatter => patch_v2(body, patch)?,
+        FormatVersion::Nygard => {
+            return Err(ParseError::ReadOnlyFormat {
+                file_path: file_path.to_string(),
+            })
+        }
     };
     Ok(keep_bom(raw, patched))
 }
@@ -519,7 +525,7 @@ mod tests {
             date: Some("2026-12-11".to_string()),
             ..Default::default()
         };
-        let updated = apply_patch(v1, FormatVersion::V1Madr2, &patch).expect("patch v1");
+        let updated = apply_patch(v1, FormatVersion::V1Madr2, &patch, "t.md").expect("patch v1");
         assert!(updated.contains("* Status: accepted"));
         assert!(updated.contains("* Deciders: Alice"));
         assert!(updated.contains("* Date: 2026-12-11"));
@@ -535,7 +541,7 @@ mod tests {
             add_supersedes: vec!["0001".to_string()],
             ..Default::default()
         };
-        let updated = apply_patch(v1, FormatVersion::V1Madr2, &patch).expect("patch v1");
+        let updated = apply_patch(v1, FormatVersion::V1Madr2, &patch, "t.md").expect("patch v1");
         assert!(updated.contains("* Supersedes: ADR-0001"));
         let reparsed = parse_adr_str(&updated, "docs/adr/0002-new-store.md").expect("reparse");
         assert_eq!(reparsed.frontmatter.supersedes, vec!["0001"]);
@@ -552,7 +558,7 @@ mod tests {
             add_supersedes: vec!["0001".to_string()],
             ..Default::default()
         };
-        let updated = apply_patch(&v1, FormatVersion::V1Madr2, &patch).expect("patch v1");
+        let updated = apply_patch(&v1, FormatVersion::V1Madr2, &patch, "t.md").expect("patch v1");
         assert!(updated.starts_with(
             "# Use Foo\n\n* Status: accepted\n* Supersedes: ADR-0001\n* Date: 2026-12-12\n\n"
         ));
@@ -568,7 +574,7 @@ mod tests {
             date: Some("2026-12-12".to_string()),
             ..Default::default()
         };
-        let updated = apply_patch(&v1, FormatVersion::V1Madr2, &patch).expect("patch v1");
+        let updated = apply_patch(&v1, FormatVersion::V1Madr2, &patch, "t.md").expect("patch v1");
         assert!(updated.ends_with(body), "body changed:\n{updated}");
         updated[..updated.len() - body.len()].to_string()
     }
@@ -608,7 +614,8 @@ mod tests {
             date: Some("2026-12-12".to_string()),
             ..Default::default()
         };
-        let updated = apply_patch(v2, FormatVersion::V2Frontmatter, &patch).expect("patch v2");
+        let updated =
+            apply_patch(v2, FormatVersion::V2Frontmatter, &patch, "t.md").expect("patch v2");
         assert!(updated.contains("custom_field: hello"), "{updated}");
         assert!(updated.contains("nested:"), "{updated}");
         assert!(
@@ -666,6 +673,7 @@ mod patch_tests {
                 title: Some("New Title".into()),
                 ..MutationPatch::default()
             },
+            "t.md",
         )
         .expect("patch");
         assert!(out.contains("deprecated: obsolete"), "{out}");
@@ -686,6 +694,7 @@ mod patch_tests {
                 superseded_by: Some("0009".into()),
                 ..MutationPatch::default()
             },
+            "t.md",
         )
         .expect("patch");
         assert!(out.contains("superseded by ADR-0009"), "{out}");
@@ -698,6 +707,7 @@ mod patch_tests {
                 date: Some("2025-02-02".into()),
                 ..MutationPatch::default()
             },
+            "t.md",
         )
         .expect("patch");
         assert!(out.contains("\r\n") && out.contains("accepted"), "{out}");
@@ -716,6 +726,7 @@ mod patch_tests {
                 superseded_by: Some("0005".into()),
                 title: Some("Renamed".into()),
             },
+            "t.md",
         )
         .expect("patch");
         assert!(out.contains("custom_key: keep"), "{out}");
@@ -738,16 +749,24 @@ mod patch_tests {
                 date: Some("2025-13-40".into()),
                 ..MutationPatch::default()
             },
+            "t.md",
         );
         assert!(err.is_err());
         let bad = "---\nstatus: [unclosed\n---\n# T\n";
-        assert!(apply_patch(bad, FormatVersion::V2Frontmatter, &MutationPatch::default()).is_err());
+        assert!(apply_patch(
+            bad,
+            FormatVersion::V2Frontmatter,
+            &MutationPatch::default(),
+            "t.md"
+        )
+        .is_err());
 
         let crlf = V2.replace('\n', "\r\n");
         let out = apply_patch(
             &crlf,
             FormatVersion::V2Frontmatter,
             &MutationPatch::default(),
+            "t.md",
         )
         .expect("patch");
         assert!(!out.replace("\r\n", "").contains('\n'), "{out:?}");
