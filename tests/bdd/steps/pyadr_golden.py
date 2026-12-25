@@ -56,7 +56,7 @@ def _(recording):
     for ours, theirs in pairs(recording):
         if ours["command"] in DRAFT_GATES and theirs["ok"]:
             rules = set(re.findall(r"ADR\d{3}(?=\])", ours["log"]))
-            assert rules <= {"ADR005"}, ours["log"]
+            assert rules == {"ADR005"}, ours["log"]
             continue
         assert ours["ok"] == theirs["ok"], (
             f"{ours['command']}: pyadr ok={theirs['ok']}\n{ours['log']}"

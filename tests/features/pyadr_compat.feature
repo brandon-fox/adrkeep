@@ -147,6 +147,38 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     Then the command exits with code 2
     And file "docs/adr/XXXX-draft-decision.md" exists
 
+  @issue-65 @req:packaging-and-compat/erasing-records-needs-a-pyadr-name-and-a-safe-target
+  Scenario: git-adr init --force commits what it erased and never half runs
+    Given an initialized git repository with branch "main"
+    And file "docs/adr/0009-old-choice.md" containing:
+      """
+      # Old Choice
+
+      * Status: accepted
+      * Date: 2026-01-01
+      """
+    When I commit all files on branch "main"
+    And I run "git-adr init --force"
+    Then the command exits with code 0
+    And git branch is "adr-init-repo"
+    And git does not track "docs/adr/0009-old-choice.md"
+    When I run git "checkout -q main"
+    Then file "docs/adr/0009-old-choice.md" exists
+    When I run "git-adr init --force"
+    Then the command exits with code 2
+    And stderr contains "`adr-init-repo` already exists"
+    And file "docs/adr/0009-old-choice.md" exists
+
+  @issue-65 @req:packaging-and-compat/drop-in-pyadr-and-git-adr-workflow-shims
+  Scenario: git-adr init --adr-only-repo changes the commit prefix and is remembered
+    Given an initialized git repository with branch "main"
+    When I run "git-adr init --adr-only-repo"
+    Then the command exits with code 0
+    And git latest commit subject contains "feat(adr): initialise adr repository"
+    And git has nothing staged
+    When I run "git-adr config adr-only-repo"
+    Then stdout equals line "adr-only-repo = true"
+
   @issue-196 @req:packaging-and-compat/recorded-pyadr-sessions-replay-identically
   Scenario: A helper refuses a file whose name and title disagree
     Given an isolated repository directory with file "docs/adr/XXXX-old-name.md" containing:
