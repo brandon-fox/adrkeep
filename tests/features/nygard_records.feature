@@ -76,7 +76,7 @@ Feature: Read adr-tools repositories
 
   @issue-152 @req:dual-parser/nygard-records-are-read-never-written
   Scenario: Superseding by hand is allowed after acceptance, changing the decision is not
-    Given an initialized git repository with branch "main"
+    Given an empty git repository
     When I commit all files on branch "main"
     And I create and checkout git branch "feature"
     Given file "doc/adr/0002-use-kafka.md" containing:
